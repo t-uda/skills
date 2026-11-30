@@ -1,13 +1,13 @@
 ---
 name: wabun-math-style
-description: Draft, review or revise narrative Japanese mathematical prose, including motivation, section introductions and explanations of results. Check certainty, connective roles, redundant openings, noun chains, numerals and references while preserving mathematical meaning.
+description: Draft, review or revise narrative Japanese mathematical prose, including motivation, section introductions and explanations of results. Check certainty, connective roles, redundant openings, numerals and references while preserving mathematical meaning.
 ---
 
 # Wabun Math Style
 
 Use for narrative prose in papers, notes and lecture materials. Read [shared Japanese language rules](references/language.md) for every passage; those rules also serve structured mathematical blocks. For explicitly structured definitions, lemmas, propositions, theorems, corollaries, proofs and remarks, use `wabun-math-theorem`.
 
-For any terminology selection, translation, glossary work or terminology audit, use `wabun-math-terminology` and its evidence record before adopting a term. Use `deslop-prose` for general metadiscourse and `deslop-caveat` for redundant qualifications and rhetorical guard phrases. Read [drafting preferences](references/drafting.md) for new prose, translation or a requested stylistic rewrite. Apply `math-writing-preferences` for drafting, translation and revision according to its user/repository scope.
+For any terminology selection, translation, glossary work or terminology audit, use `wabun-math-terminology` and its evidence record before adopting a term. Use `deslop-sentence` to audit missing heads, arguments and modifier attachment, including in noun chains. Use `deslop-prose` for general metadiscourse and `deslop-caveat` for redundant qualifications and rhetorical guard phrases. Read [drafting preferences](references/drafting.md) for new prose, translation or a requested stylistic rewrite. Apply `math-writing-preferences` for drafting, translation and revision according to its user/repository scope.
 
 ## Narrative rules
 

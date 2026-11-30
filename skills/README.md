@@ -29,6 +29,7 @@ Current skills:
 - deslop-caveat
 - deslop-history
 - deslop-prose
+- deslop-sentence
 - devcontainer-cli
 - github-driven-workflow
 - github-loop-engineering
