@@ -59,6 +59,7 @@ Ask only when rewriting could blur a technical term, scope boundary, or required
 - `hype-inflation` — unsupported importance claims such as "transformative" or "pivotal"
 - `enumeration-inflation` — decorative lists that imply coverage without support
 - `generic-metadiscourse` — scaffolding like "It is important to note that"
+- Missing heads, unclear modifier attachment, and mismatched nouns and predicates — use `deslop-sentence`
 - `redundant-explanation` and `defensive-negative-framing` — use `deslop-caveat`
 - `paragraph-fragmentation` — one coherent explanatory unit split across adjacent paragraphs whose boundaries add no useful topic, logical, scope or readability distinction
 - `framework-inflation` — grand labels such as "broader landscape" or "holistic framework" without a concrete framework
