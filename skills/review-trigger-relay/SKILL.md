@@ -1,6 +1,6 @@
 ---
 name: review-trigger-relay
-description: Specify and operate the trigger actor that serves `review-requested` PRs filed under github-driven-workflow §7, for review routes that accept triggers only from a specific account. Use when building, running or debugging that actor. The actor is a deterministic poller that posts only the trigger; it never edits code, reviews, approves or merges.
+description: Specify and operate the trigger actor that serves trigger requests on `review-requested` PRs filed under github-driven-workflow §7, for review routes that accept triggers only from a specific account. Use when building, running or debugging that actor. The actor is a deterministic poller that posts only the trigger; it never edits code, reviews, approves or merges.
 ---
 
 # review-trigger-relay
@@ -27,16 +27,16 @@ Serve trigger requests filed under `github-driven-workflow` §7 when the impleme
 
 For each owner, run one GraphQL `search` (type `ISSUE`, `first: 100`, paged with `after: endCursor` until `hasNextPage` is false) for `is:pr is:open -is:draft label:review-requested user:<owner>` (or `org:<owner>`), fetching per PR in the same query: repository, number, `headRefOid`, the last comments (author, body, createdAt, with `pageInfo { hasPreviousPage startCursor }`) and the last reviews (author, commit oid). Do not enumerate repositories.
 
+The label marks a PR as using the relay and stays while the PR is open; the actor never removes it. Whether a request is served is read from the comments and reviews, never from the label, so no write sequence can hide a request from the next cycle.
+
 For each PR:
 
-1. Take the newest comment matching `Review requested: <route> @ <sha>`. If the fetched comments contain none, page backwards through that PR's comments (`before: startCursor`) until one is found or the history is exhausted. None at all → skip.
-2. `<sha>` ≠ `headRefOid` → skip and keep the label (the implementer files a new request for the new head).
-3. A review by a `reviewer_logins` account on commit `<sha>` exists, or the trigger account posted `trigger` after the request comment → acknowledge `<sha>` (below); do not post.
-4. Otherwise post `trigger` as a PR comment, then acknowledge `<sha>`.
+1. Take the newest comment matching `Review requested: <route> @ <sha>`. If the fetched comments contain none: when they contain a `trigger` comment by the trigger account, the newest request precedes it and is served, so skip; otherwise page backwards through that PR's comments (`before: startCursor`) until one is found or the history is exhausted. None at all → skip.
+2. `<sha>` ≠ `headRefOid` → skip (the implementer files a new request for the new head).
+3. A review by a `reviewer_logins` account on commit `<sha>` exists, or the trigger account posted `trigger` after the request comment → served; skip.
+4. Otherwise post `trigger` as a PR comment.
 
-Acknowledge `<sha>`: remove the label, then re-read the PR's newest request comment as in step 1. If it names a SHA other than `<sha>`, add the label back so the next cycle serves that newer request. Together with the implementer's order (comment first, then label), this keeps a request filed during a cycle from being cleared.
-
-Write nothing else, except the warning comments below. A failed write is retried on the next cycle: the label stays until the trigger is posted, and step 3 prevents a second trigger.
+Write nothing else, except the warning comments below. A failed write is retried on the next cycle, and step 3 prevents a second trigger once one is posted.
 
 ## Failure handling
 

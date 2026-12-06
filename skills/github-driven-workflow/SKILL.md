@@ -78,8 +78,8 @@ Some routes act only on a trigger from a specific account, such as a reviewer bo
 
 When the acting account is not accepted, file a trigger request instead:
 
-- Post the PR comment `Review requested: <route> @ <head-sha>` with the full 40-character head SHA, then add the label `review-requested`, even if already present, creating it in the repository first if it does not exist. Keep this order: the trigger actor relies on it not to drop a request filed while it is serving an earlier one.
-- The trigger actor is whichever account and runner the project configures (see the `review-trigger-relay` skill). It posts the accepted trigger for the requested head and removes the label.
+- Post the PR comment `Review requested: <route> @ <head-sha>` with the full 40-character head SHA, and make sure the PR has the label `review-requested`, creating the label in the repository first if it does not exist. The label stays while the PR is open; do not remove it.
+- The trigger actor is whichever account and runner the project configures (see the `review-trigger-relay` skill). It posts the accepted trigger for the requested head; the request is served once that trigger comment follows it.
 - After every push that changes reviewed content, file a new request for the new head.
 
 A filed request is a wait state, not a blocker. Continue all work that does not depend on the review, re-check at bounded intervals, and do not record a bypass or ask the owner while the request is pending. Escalate only when the project configures no trigger actor, or a filed request receives no trigger after the project's stated wait.
