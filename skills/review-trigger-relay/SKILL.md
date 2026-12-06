@@ -34,7 +34,7 @@ For each PR:
 3. A review by a `reviewer_logins` account on commit `<sha>` exists, or the trigger account posted `trigger` after the request comment → acknowledge `<sha>` (below); do not post.
 4. Otherwise post `trigger` as a PR comment, then acknowledge `<sha>`.
 
-Acknowledge `<sha>`: remove the label, then re-read the PR's newest request comment. If it names a SHA other than `<sha>`, add the label back so the next cycle serves that newer request. Together with the implementer's order (comment first, then label), this keeps a request filed during a cycle from being cleared.
+Acknowledge `<sha>`: remove the label, then re-read the PR's newest request comment as in step 1. If it names a SHA other than `<sha>`, add the label back so the next cycle serves that newer request. Together with the implementer's order (comment first, then label), this keeps a request filed during a cycle from being cleared.
 
 Write nothing else, except the warning comments below. A failed write is retried on the next cycle: the label stays until the trigger is posted, and step 3 prevents a second trigger.
 
