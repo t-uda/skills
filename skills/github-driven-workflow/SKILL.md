@@ -93,7 +93,7 @@ Acceptable evidence on the PR:
 - An explicit user PR comment clearly framed as a review (concrete findings or approval), even if not posted as a formal GitHub Review event.
 - Another reviewer agent recorded with `Reviewed-by: <reviewing-entity-id>` distinct from the implementer. Independence is judged by the recorded identity, not by the GitHub poster.
 
-Self-reviews, local notes, unlinked claims, generic activity comments, pending draft reviews and unsupported markers do not qualify. Formal Review events and valid comment-based reviews carry equal weight. Pick the lowest-friction route the reviewer policy allows. Asynchronous routes require waiting; switch routes only when the policy permits another route.
+Self-reviews, local notes, unlinked claims, generic activity comments, pending draft reviews and unsupported markers do not qualify. Formal Review events and valid comment-based reviews carry equal weight. Pick the lowest-friction route the reviewer policy allows; do not exhaust slow async routes when a faster durable route is already available. Asynchronous routes require waiting; switch routes only when the policy permits another route.
 
 #### Dispose of feedback
 
