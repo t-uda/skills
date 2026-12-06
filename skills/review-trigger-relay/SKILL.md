@@ -25,7 +25,7 @@ Serve trigger requests filed under `github-driven-workflow` §7 when the impleme
 
 ## Cycle
 
-For each owner, run one GraphQL `search` (type `ISSUE`) for `is:pr is:open -is:draft label:review-requested user:<owner>` (or `org:<owner>`), fetching per PR in the same query: repository, number, `headRefOid`, the last comments (author, body, createdAt, with `pageInfo { hasPreviousPage startCursor }`) and the last reviews (author, commit oid). Do not enumerate repositories.
+For each owner, run one GraphQL `search` (type `ISSUE`, `first: 100`, paged with `after: endCursor` until `hasNextPage` is false) for `is:pr is:open -is:draft label:review-requested user:<owner>` (or `org:<owner>`), fetching per PR in the same query: repository, number, `headRefOid`, the last comments (author, body, createdAt, with `pageInfo { hasPreviousPage startCursor }`) and the last reviews (author, commit oid). Do not enumerate repositories.
 
 For each PR:
 
