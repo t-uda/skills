@@ -123,6 +123,7 @@ The Japanese writing skills share references shipped inside `wabun-math-style` a
 
 - `github-driven-workflow`: deliver an authorised GitHub issue through a branch, validation, independent review and a gated PR merge; distinguish review evidence from resolved findings and merge authority, and continue autonomously within the existing delegation
 - `github-loop-engineering`: run bounded, supervised-autonomous repository work through a dynamic authorized GitHub Issue queue, per-Issue delivery gates, independent quality review, and repository-hygiene constraints
+- `review-trigger-relay`: specify and operate the deterministic poller that posts review triggers, as the account a route accepts, for PRs labelled `review-requested` under github-driven-workflow
 - `github-project-board-maintenance`: rate-limit-aware GitHub Projects v2 board maintenance — REST-first candidate discovery, single GraphQL snapshot, mechanical status-update planning, and guarded apply
 
 ### Randomness

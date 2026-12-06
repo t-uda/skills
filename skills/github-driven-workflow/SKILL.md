@@ -70,17 +70,19 @@ A review request being dispatched, a review being returned, and its findings bei
 
 Before dispatching a reviewer, check whether existing evidence already qualifies under the evidence types below for the current change — including a scoped review obtained by a governing outer workflow. If it does, skip acquisition and proceed to §8.
 
-If no qualifying evidence exists, run the bundled acquisition script. Resolve this path from the `github-driven-workflow` skill root, not from the target repository root:
+If no qualifying evidence exists, request review through a route the governing project's reviewer policy names. Absent a policy, use any route below that is available for the repository.
 
-```sh
-scripts/acquire-review.py <OWNER>/<REPO> <PR_NUMBER> [kind]
-```
+#### Trigger identity
 
-In this source repository the same helper lives at `skills/github-driven-workflow/scripts/acquire-review.py`; in an installed skill it remains `scripts/acquire-review.py` relative to the installed skill directory.
+Some routes act only on a trigger from a specific account, such as a reviewer bot that answers mentions or opens automatic reviews only for the account linked to it. Before triggering, determine whether the acting account is accepted by the route. A trigger the route ignores is neither a dispatch nor evidence; do not post one.
 
-Treat any nonzero exit as "review not acquired" and proceed to authorized bypass per below. Project-level customization of acquisition logic is documented in the skill's `README.md`.
+When the acting account is not accepted, file a trigger request instead:
 
-The bundled default is reviewer-neutral: it picks `copilot` or `codex` uniformly at random (or honors an explicit `[kind]` third argument) and dispatches a single asynchronous review request, printing `route: <kind> (dispatched)` on success. The bundled script does not prefer any specific automatic reviewer; projects that want a different selection policy supply one via the `REVIEW_ACQUIRE_SCRIPT` override (see the skill's `README.md`). `(dispatched)` means only that an async request was sent; it is not review evidence. Wait briefly and re-check; if evidence does not accrue within a reasonable wait, dispatch a different kind or proceed to authorized bypass per below. Override implementations may also emit `(evidence)` when their route posts a durable artifact at dispatch time.
+- Add the label `review-requested` to the PR, creating the label in the repository first if it does not exist, and post the PR comment `Review requested: <route> @ <head-sha>` with the full 40-character head SHA.
+- The trigger actor is whichever account and runner the project configures (see the `review-trigger-relay` skill). It posts the accepted trigger for the requested head and removes the label.
+- After every push that changes reviewed content, file a new request for the new head.
+
+A filed request is a wait state, not a blocker. Continue all work that does not depend on the review, re-check at bounded intervals, and do not record a bypass or ask the owner while the request is pending. Escalate only when the project configures no trigger actor, or a filed request receives no trigger after the project's stated wait.
 
 Acceptable evidence on the PR:
 
@@ -91,7 +93,7 @@ Acceptable evidence on the PR:
 - An explicit user PR comment clearly framed as a review (concrete findings or approval), even if not posted as a formal GitHub Review event.
 - Another reviewer agent recorded with `Reviewed-by: <reviewing-entity-id>` distinct from the implementer. Independence is judged by the recorded identity, not by the GitHub poster.
 
-Self-reviews, local notes, unlinked claims, generic activity comments, pending draft reviews and unsupported markers do not qualify. Formal Review events and valid comment-based reviews carry equal weight. Pick the lowest-friction route available; do not exhaust slow async routes when a faster durable route is already available. Asynchronous routes (Copilot, `@codex`) require waiting; if no response appears within a reasonable wait, switch routes rather than block indefinitely.
+Self-reviews, local notes, unlinked claims, generic activity comments, pending draft reviews and unsupported markers do not qualify. Formal Review events and valid comment-based reviews carry equal weight. Pick the lowest-friction route the reviewer policy allows. Asynchronous routes require waiting; switch routes only when the policy permits another route.
 
 #### Dispose of feedback
 
@@ -99,7 +101,7 @@ Make the disposition of feedback requiring action traceable on the PR through re
 
 #### Authorized bypass
 
-When no review route is viable, record the bypass on the PR with a comment citing the authorization:
+When no review route is viable and no trigger request is pending, record the bypass on the PR with a comment citing the authorization:
 
 ```sh
 gh pr comment <N> --body 'Bypass: independent review waived. Authorization: <provenance>. Reason: <reason>.'
@@ -237,7 +239,7 @@ Stop conditions:
 - Issue missing or ambiguous, or missing Scope/Acceptance after reading its decision comments.
 - Current branch is `main`, or PR is missing or draft.
 - PR lacks `Closes #<issue>`.
-- **Review missing** — no qualifying evidence covers the relevant final change and no authorized bypass is recorded. Acquire review or switch routes.
+- **Review missing** — no qualifying evidence covers the relevant final change and no authorized bypass is recorded. Request review per §7; a pending trigger request is a wait, not a stop.
 - **Blocking feedback unresolved** — fix, verify and record its disposition, then obtain review of the changed content as §7 requires.
 - **Actual required decision outstanding** — a decision reserved by the governing context is unmet. This is the only owner-wait case; pause the dependent action and continue independent work.
 - CI not `SUCCESS`, pending, or command errored.
