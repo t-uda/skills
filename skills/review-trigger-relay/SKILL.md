@@ -34,11 +34,12 @@ For each PR:
 3. A review by a `reviewer_logins` account on commit `<sha>` exists, or the trigger account posted `trigger` after the request comment → remove the label; do not post.
 4. Otherwise post `trigger` as a PR comment, then remove the label.
 
-Write nothing else. A failed write is retried on the next cycle; steps 3–4 make the retry idempotent.
+Write nothing else, except the warning comments below. A failed write is retried on the next cycle; steps 3–4 make the retry idempotent.
 
 ## Failure handling
 
-- HTTP 401 (expired or revoked credential): stop serving that owner and alert the operator through a channel outside GitHub.
+- Report a failure that affects a PR as a warning comment on that PR, once per failure kind and head: `Review trigger relay: <failure>; trigger not posted for <sha>.`
+- HTTP 401 (revoked or expired credential): stop serving that owner and log it. The credential cannot post the warning; the implementer's escalation for an unserved request (`github-driven-workflow` §7) covers this case.
 - Rate-limit response: skip the cycle and honour the reset time.
 - Any other error: log it and continue with the next PR or owner.
 
