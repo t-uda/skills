@@ -7,17 +7,19 @@ description: Preflight, then interview the owner until the intended pace allocat
 
 Pace is the allocation of models, efforts and parallelism to roles and tasks against usage allowances and their resets. The owner sets it; the orchestrator plans to it. There are two patterns and the switch between them: steady operation, and acceleration before a scheduled or announced reset; economy is steady operation lowered to stretch an allowance. A faster service mode (Fast or similar) is not part of pace; §2 item 4 says when it is used.
 
-An allocation acted on before it is exact drifts: a raised allocation outlives its reason, or a slow one misses its target. Do not add gates or fixed model tables of your own: an unrequested stop or limit is itself a failure. While a question is pending, keep the allocation in force and apply every row that is already exact. Economy and waiting lower or pause what they name; they never stop the loop.
+A role table gives, per role, the model, effort and service mode (standard unless the owner ordered otherwise); the steady table is the role table for steady operation, and the return table is the one an allocation returns to at its end. A lane is one concurrently running task track.
+
+An allocation acted on before it is exact drifts: a raised allocation outlives its reason, or a slow one misses its target. Do not add gates or fixed model tables of your own: an unrequested stop or limit is itself a failure. While a question is pending, keep the current allocation in force, apply at once every row of the new one that is already exact, and launch the rest when the owner answers. Economy and waiting lower or pause what they name; they never stop the loop.
 
 ## 0. Local adaptation
 
-Environment facts belong to an unmanaged local adaptation of this skill kept by the owner, not to this skill: which models and efforts exist, which model is the top tier, the standard effort, the steady table (the role table for steady operation), the steady check cadence, usage readouts, host limits. Read it at preflight. Keep it, and any change the owner makes to it, where the next loop's session will find it, not in a loop-scoped scratch directory. Without one, record those facts as unknown and ask for the ones the plan needs.
+Environment facts belong to an unmanaged local adaptation of this skill, maintained on the owner's instructions, not to this skill: which models and efforts exist, the tier order of each provider's models, the standard effort, the steady table, the steady check cadence, usage readouts, host limits. Read it at preflight. Keep it, and any change the owner makes to it, where the next loop's session will find it, not in a loop-scoped scratch directory. Without one, record those facts as unknown and ask for the ones the plan needs.
 
 ## 1. Preflight: find out, do not ask
 
 Before the first question, establish and record:
 
-- Per provider, separately (never carry one provider's facts over to another): the usage windows, usage now, the scheduled reset of each window as the provider's own readout gives it (an announced time alone is assumed; plan to reach the later of the two), whether a reset right exists, its expiry and what it restores, how usage can be read while sessions run, and which sessions draw on which allowance, the orchestrator's own included.
+- Per provider, separately (never carry one provider's facts over to another): the usage windows, usage now, the scheduled reset of each window as the provider's own readout gives it (an announced time alone is assumed; plan for the allowance to last until the later of the two), whether a reset right exists, its expiry and what it restores, how usage can be read while sessions run, and which sessions draw on which allowance, the orchestrator's own included.
 - Who resumes the loop if the orchestrator's own allowance runs out, and whether the wake-ups the orchestrator schedules draw on that allowance.
 - The models, efforts and service modes that can actually be launched, confirmed from a launch header, and whether a running session can change them in place or only at relaunch.
 - Throughput limits (memory, build locks, review capacity): each one's actual value, read at its source, and who set it. A limit the loop wrote down itself holds only with a measurement or an owner instruction behind it, and only at the scope measured: an out-of-memory kill inside one build limits that build's processes, not the number of builds.
@@ -32,25 +34,25 @@ Keep the owner's effort minimal: a tiresome interview is not used. First fill ev
 
 Ask only items that remain open or on which the sources disagree. Put all of them into one message, each with a recommended answer and the fact behind it, so that the owner can accept everything with one word or correct single items. Ask again only if an answer opens a new item.
 
-Three values come only from an explicit statement by the owner, in the prompt, the conversation or a record in force; without one, ask: the situation (item 1), the end of the allocation (item 7), and any use of the top tier or a faster service mode beyond the defaults (item 4).
+Three values come only from an explicit statement by the owner, in the prompt, the conversation or a record in force; without one, ask: the situation (item 1), the end of any allocation other than steady (item 7), and any use of the top tier or a faster service mode beyond the defaults (item 4). For a provider the instruction does not name, the situation in force continues (assumed, source: plan record).
 
-1. Situation, per provider: steady; economy; acceleration before a scheduled or announced reset; a reset right to be exercised, in which case the reset comes when the allowance is exhausted, not at a clock time; return to steady.
+1. Situation, per provider: steady; economy; acceleration before a scheduled or announced reset; a reset right, exercised either at a time the owner states (treat it as an announced reset) or on exhaustion (the reset then comes when the allowance is exhausted, not at a clock time); return to steady.
 2. Target: how much is to be consumed, by which time or event, and what must remain, including the orchestrator's own share when it draws on the same allowance.
 3. On exhaustion: who exercises the reset right, how the orchestrator learns of it, what runs meanwhile, and which allocation applies afterwards.
-4. Allocation: for each role (orchestrator, driver, worker, reviewer by kind of review, advisor, chore runner, chore supervisor) the model and effort; the condition under which the top tier is used. A faster service mode is used only on the owner's explicit order, with its window and the roles it covers.
+4. Allocation: the role table, with a row for each role (orchestrator, driver, worker, reviewer by kind of review, advisor, chore runner, chore supervisor); the condition under which the top tier is used. A faster service mode is used only on the owner's explicit order, with its window and the roles it covers.
 5. Task fit: which tasks may absorb a raised allocation, which must not be started, and what counts as hard enough for the top tier in this project.
 6. Parallelism: the number of lanes within the host limits.
-7. End and return: the time or event that ends this allocation, and the role table to return to. Only the owner sets the end; the orchestrator's own judgment that a goal is met ends nothing. The return table is the steady table; "steady" or "normal" names it, never the allocation currently running. Ask for it only when the local adaptation has none.
+7. End and return: the time or event that ends this allocation, and the return table. Only the owner sets the end; the orchestrator's own judgment that a goal is met ends nothing. The return table is the steady table; "steady" or "normal" names it, never the allocation currently running. Ask for it only when the local adaptation has none.
 8. Checkpoints: when usage is compared with the plan, and what the orchestrator may change by itself when behind or ahead.
 9. Reports: occasions beyond those in §6.
 
 Defaults, used unless the owner or the local adaptation says otherwise:
 
-- Except for an orchestrator the owner put on it, the top tier is for intrinsically hardest tasks only. Review, chores, chore supervision and routine advice never get it; internal review gets the tier above chores. Related hard tasks share one top-tier context rather than a fresh session each.
-- While an allocation is in force, its role table decides each role's effort. Effort in the table is the standard effort, raised only for a named hard part.
-- A faster service mode multiplies the cost of every effort; combine it with the highest effort only for a named hard part and only while the schedule is behind.
-- A pace instruction does not change the orchestrator's own model unless it names the orchestrator. The orchestrator delegates task work: doing it itself spends its own allowance and context.
-- On exhaustion while a reset right is pending, pause that provider's lanes and wait for the reset; do not move their work to another provider. This wait covers that exhaustion only: restart at once a session stopped for any other cause (killed for memory, failed, rate-limited).
+- Except for an orchestrator the owner put on it, the top tier is for intrinsically hardest tasks only. Review, chores, chore supervision and routine advice never get it; internal review gets at least the tier above the chore tier but not the top tier, and if no such tier exists, ask. Related hard tasks share one top-tier context rather than a fresh session each.
+- While an allocation is in force, its role table decides each role's effort, over the effort defaults of other skills. A row without an effort uses the standard effort; a session goes above its row's effort only for a named hard part.
+- A faster service mode multiplies the cost of every effort; combine it with the highest effort only for a named hard part.
+- A pace instruction does not change the orchestrator's own model unless it names the orchestrator. Task work the orchestrator does itself spends its own allowance and context; count it in the target or delegate it.
+- On exhaustion while a reset right is pending, pause that provider's lanes and wait for the reset; do not move their work to another provider. This wait covers that exhaustion only: restart at once a session stopped for any other cause (killed for memory, failed, or rate-limited by something other than that allowance; after a short-window limit, restart when it lifts).
 
 Launch when the owner has answered. When nothing was open, launch at once and post the table, marking each row as stated, answered or assumed (with source), as the first report.
 
@@ -74,7 +76,7 @@ At the end time or event, or on the owner's word, without waiting for a further 
 
 1. Rewrite the record to the return table and its check cadence.
 2. Compare every running and planned session with it, by the model, effort and service mode it was actually launched with, not by its label.
-3. Relaunch each session that exceeds its role's row in the return table: at once if it waits, reviews or does chores; before its next stage, resume or subtask launch if it is inside a task.
+3. Relaunch each session that differs from its role's row in the return table: above it, at once if it waits, reviews or does chores, otherwise before its next stage, resume or subtask launch; below it, before its next stage.
 4. Rewrite launch templates, default reviewers in briefs and recurring prompts.
 
 Nothing granted for the ended allocation carries over. A changed label, mode or cadence without the role table is not a return.
