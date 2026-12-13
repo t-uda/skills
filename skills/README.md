@@ -60,3 +60,4 @@ Current skills:
 - human-intervention-management
 - webclass-operations
 - teaching-materials
+- pace-allocation
