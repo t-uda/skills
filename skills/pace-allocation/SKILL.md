@@ -13,7 +13,7 @@ An allocation acted on before it is exact drifts: a raised allocation outlives i
 
 ## 0. Local adaptation
 
-Environment facts belong to an unmanaged local adaptation of this skill, maintained on the owner's instructions, not to this skill: which models and efforts exist, the tier order of each provider's models, the standard effort, the steady table, the steady check cadence, usage readouts, host limits. Read it at preflight. Keep it, and any change the owner makes to it, where the next loop's session will find it, not in a loop-scoped scratch directory. Without one, record those facts as unknown and ask for the ones the plan needs.
+Environment facts belong to an unmanaged local adaptation of this skill, maintained on the owner's instructions, not to this skill: which models and efforts exist, the tier order of each provider's models, the standard effort, the steady table and lane count, the steady check cadence, usage readouts, host limits. Read it at preflight. Keep it, and any change the owner makes to it, where the next loop's session will find it, not in a loop-scoped scratch directory. Without one, record those facts as unknown and ask for the ones the plan needs.
 
 ## 1. Preflight: find out, do not ask
 
@@ -42,7 +42,7 @@ Three values come only from an explicit statement by the owner, in the prompt, t
 4. Allocation: the role table, with a row for each role (orchestrator, driver, worker, reviewer by kind of review, advisor, chore runner, chore supervisor); the condition under which the top tier is used. A faster service mode is used only on the owner's explicit order, with its window and the roles it covers.
 5. Task fit: which tasks may absorb a raised allocation, which must not be started, and what counts as hard enough for the top tier in this project.
 6. Parallelism: the number of lanes within the host limits.
-7. End and return: the time or event that ends this allocation, and the return table. Only the owner sets the end; the orchestrator's own judgment that a goal is met ends nothing. The return table is the steady table; "steady" or "normal" names it, never the allocation currently running. Ask for it only when the local adaptation has none.
+7. End and return: the time or event that ends this allocation, and the return table and lane count. Only the owner sets the end; the orchestrator's own judgment that a goal is met ends nothing. The return table is the steady table; "steady" or "normal" names it, never the allocation currently running. Ask for it only when the local adaptation has none.
 8. Checkpoints: when usage is compared with the plan, and what the orchestrator may change by itself when behind or ahead.
 9. Reports: occasions beyond those in §6.
 
@@ -74,12 +74,13 @@ Keep one record in the loop's working state: the owner's words and their time; s
 
 At the end time or event, or on the owner's word, without waiting for a further instruction:
 
-1. Rewrite the record to the return table and its check cadence.
+1. Rewrite the record to the return table, its lane count and its check cadence.
 2. Compare every running and planned session with it, by the model, effort and service mode it was actually launched with, not by its label.
 3. Relaunch each session that differs from its role's row in the return table: above it, at once if it waits, reviews or does chores, otherwise before its next stage, resume or subtask launch; below it, before its next stage.
-4. Rewrite launch templates, default reviewers in briefs and recurring prompts.
+4. Bring the lane count back to the return lane count: start no new lane above it, and let each surplus lane finish its current stage, then stop it.
+5. Rewrite launch templates, default reviewers in briefs and recurring prompts.
 
-Nothing granted for the ended allocation carries over. A changed label, mode or cadence without the role table is not a return.
+Nothing granted for the ended allocation carries over. A changed label, mode or cadence without the role table and lane count is not a return.
 
 ## 6. Report
 
