@@ -1,0 +1,17 @@
+---
+name: business-trip-report
+description: Draft or review a concise Japanese business-trip outcomes statement (出張成果報告文) for academic travel, workshops, or research visits. Verify participation dates, any talk title, and actual discussion partners.
+---
+
+# Business-trip outcomes statement
+
+Write one copyable paragraph, normally two to four sentences, in the past tense. Start with what the traveler participated in and the participation date or period. If the travel dates differ from the event period, distinguish them rather than treating transit days as event days. Include the venue only if relevant and verified.
+
+1. Verify the activity name and event period against the official program, invitation, or an equally direct record. Use the itinerary for the travel period, not as evidence for each event attended.
+2. If the traveler gave a talk, give its exact title. Add at most one short sentence on the content if supported by the slides, abstract, or the traveler.
+3. If a discussion took place, name verified interlocutors and give their affiliation and job title at the time. The program can verify a session name, not who actually spoke with the traveler. Organizer status, a speaker listing, or a public research profile does not by itself establish a conversation. If the traveler confirms taking part in a named discussion session but no interlocutor is verified, record the session and omit names.
+4. Mention a connection between the talk and the interlocutor's research only if the actual exchange is documented or the traveler confirms it. Do not turn someone's research interests into an invented discussion topic. Do not invent agreements, collaborations, or impact.
+
+Use the submitted form's wording if available. Keep sources and any note about missing evidence outside the copyable paragraph. Leave optional details out rather than filling gaps.
+
+Pattern: 「〔年月日・期間〕、〔会合名〕に参加した。『〔正式題目〕』と題して講演し、〔確認済みの内容〕を紹介した。〔討論会等〕では、〔確認済みの氏名・所属・職名〕と〔確認済みの主題〕について議論した。」
