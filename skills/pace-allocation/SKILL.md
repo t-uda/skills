@@ -5,7 +5,7 @@ description: Preflight, then interview the owner until the intended pace allocat
 
 # Pace Allocation
 
-Pace is the allocation of models, efforts and parallelism to roles and tasks against usage allowances and their resets. The owner sets it; the orchestrator plans to it. There are two patterns and the switch between them: steady operation, and acceleration before a scheduled or announced reset; economy is steady operation lowered to stretch an allowance. A faster service mode (Fast or similar) is not part of pace; §2 item 4 says when it is used.
+Pace is the allocation of models, efforts and parallelism to roles and tasks against usage allowances and their resets. The owner sets it; the orchestrator plans to it. Allowances belong to providers, so pace balances consumption between providers; the choice between models of one provider follows task difficulty. There are two patterns and the switch between them: steady operation, and acceleration before a scheduled or announced reset; economy is steady operation lowered to stretch an allowance. A faster service mode (Fast or similar) is not part of pace; §2 item 4 says when it is used.
 
 A role table gives, per role, the model, effort and service mode (standard unless the owner ordered otherwise); the steady table is the role table for steady operation, and the return table is the one an allocation returns to at its end. A lane is one concurrently running task track.
 
@@ -19,7 +19,7 @@ Environment facts belong to an unmanaged local adaptation of this skill, maintai
 
 Before the first question, establish and record:
 
-- Per provider, separately (never carry one provider's facts over to another): the usage windows, usage now, the scheduled reset of each window as the provider's own readout gives it (an announced time alone is assumed; plan for the allowance to last until the later of the two), whether a reset right exists, its expiry and what it restores, how usage can be read while sessions run, and which sessions draw on which allowance, the orchestrator's own included.
+- Per provider, separately (never carry one provider's facts over to another): the usage windows; usage now; the scheduled reset of each window as the provider's own readout gives it (an announced time alone is assumed; plan for the allowance to last until the later of the two); whether a reset right exists, its expiry and what it restores; for a prepaid credit, its balance and expiry; how usage can be read while sessions run without spending it (a status command of an agentic CLI may run as a prompt; where no free read exists, count calls); and which sessions draw on which allowance, the orchestrator's own included. A tool that runs a model by itself, such as an agentic search or review CLI, is a session: confirm the model it runs when none is passed and the allowance it draws on.
 - Who resumes the loop if the orchestrator's own allowance runs out, and whether the wake-ups the orchestrator schedules draw on that allowance.
 - The models, efforts and service modes that can actually be launched, confirmed from a launch header, and whether a running session can change them in place or only at relaunch.
 - Throughput limits (memory, build locks, review capacity): each one's actual value, read at its source, and who set it. A limit the loop wrote down itself holds only with a measurement or an owner instruction behind it, and only at the scope measured: an out-of-memory kill inside one build limits that build's processes, not the number of builds.
@@ -37,11 +37,11 @@ Ask only items that remain open or on which the sources disagree. Put all of the
 Three values come only from an explicit statement by the owner, in the prompt, the conversation or a record in force; without one, ask: the situation (item 1), the end of any allocation other than steady (item 7), and any use of the top tier or a faster service mode beyond the defaults (item 4). For a provider the instruction does not name, the situation in force continues (assumed, source: plan record).
 
 1. Situation, per provider: steady; economy; acceleration before a scheduled or announced reset; a reset right, exercised either at a time the owner states (treat it as an announced reset) or on exhaustion (the reset then comes when the allowance is exhausted, not at a clock time); return to steady.
-2. Target: how much is to be consumed, by which time or event, and what must remain, including the orchestrator's own share when it draws on the same allowance.
+2. Target: how much is to be consumed, by which time or event, and what must remain, including the orchestrator's own share when it draws on the same allowance. A prepaid credit named for a loop is spent on that loop's work; keep a remainder only when the owner says so.
 3. On exhaustion: who exercises the reset right, how the orchestrator learns of it, what runs meanwhile, and which allocation applies afterwards.
-4. Allocation: the role table, with a row for each role (orchestrator, driver, worker, reviewer by kind of review, advisor, chore runner, chore supervisor); the condition under which the top tier is used. A faster service mode is used only on the owner's explicit order, with its window and the roles it covers.
+4. Allocation: the role table, with a row for each role (orchestrator, driver, worker, reviewer by kind of review, advisor, chore runner, chore supervisor); the condition under which the top tier is used. The orchestrator's row also states which task work the orchestrator takes on itself (for example problem analysis on named hard tasks, or intervention on stalled lanes without doing their task) and how far it economises. A faster service mode is used only on the owner's explicit order, with its window and the roles it covers.
 5. Task fit: which tasks may absorb a raised allocation, which must not be started, and what counts as hard enough for the top tier in this project.
-6. Parallelism: the number of lanes within the host limits.
+6. Parallelism: the number of lanes within the host limits. A fractional count (such as 1.5) weights lanes against the binding host limit; record its reading, for example one lane that uses the limited resource and further work that does not, as an assumed row.
 7. End and return: the time or event that ends this allocation, and the return table and lane count. Only the owner sets the end; the orchestrator's own judgment that a goal is met ends nothing. The return table is the steady table; "steady" or "normal" names it, never the allocation currently running. Ask for it only when the local adaptation has none.
 8. Checkpoints: when usage is compared with the plan, and what the orchestrator may change by itself when behind or ahead.
 9. Reports: occasions beyond those in §6.
@@ -52,6 +52,7 @@ Defaults, used unless the owner or the local adaptation says otherwise:
 - While an allocation is in force, its role table decides each role's effort, over the effort defaults of other skills. A row without an effort uses the standard effort; a session goes above its row's effort only for a named hard part.
 - A faster service mode multiplies the cost of every effort; combine it with the highest effort only for a named hard part.
 - A pace instruction does not change the orchestrator's own model unless it names the orchestrator. Task work the orchestrator does itself spends its own allowance and context; count it in the target or delegate it.
+- A role row that names alternatives from different providers ("A or B") splits that role's launches between those providers: evenly unless the owner states a ratio, by a random draw or strict alternation per launch, never settling on one. §4 may shift the ratio toward a provider that is behind its target. Alternatives from one provider are chosen per task by difficulty.
 - On exhaustion while a reset right is pending, pause that provider's lanes and wait for the reset; do not move their work to another provider. This wait covers that exhaustion only: restart at once a session stopped for any other cause (killed for memory, failed, or rate-limited by something other than that allowance; after a short-window limit, restart when it lifts).
 
 Launch when the owner has answered. When nothing was open, launch at once and post the table, marking each row as stated, answered or assumed (with source), as the first report.
@@ -66,6 +67,7 @@ Keep one record in the loop's working state: the owner's words and their time; s
 - Measure the actual rate per provider over the first interval after launch.
 - Behind: raise within the confirmed allocation by yourself — more lanes within host limits, the confirmed higher tiers, efforts and service modes on tasks that can absorb them; relaunch before its next stage any session that cannot change in place. Ahead or at risk of running out early: lower the same way. A wake-up that finds nothing to do while behind is a schedule failure; act on it at once.
 - If the confirmed allocation and queue cannot reach the required rate, say so at once with the numbers and the options, not at the deadline.
+- When any provider's scheduled reset approaches and, at the measured rate, allowance will lapse unused, report it with the numbers before the reset; the situation stays as the owner set it.
 - When the plan is confirmed, arrange the wake-ups and watchers for every checkpoint and for the end, and the resume path for an exhausted orchestrator.
 - A reset triggered by exhaustion is an event: watch for it; do not schedule it by the clock.
 - When the orchestrator's own allowance will run out before its reset, bring running tasks to a clean handoff point and record their state before it does.
@@ -88,7 +90,7 @@ At every allocation change, with the allocation before and after, and in every p
 
 - the allocation in force and its end;
 - each running session's role, model, effort and service mode, and its task;
-- usage per provider against the schedule;
+- usage per provider against the schedule, for every provider any session draws on (the orchestrator's own and those reached through tools included), with each provider's next reset;
 - loop hygiene: memory headroom, killed or failed runs, lock contention.
 
 Declare a top-tier or faster-service launch when it happens, with its task and reason. Leave out next-check times and queue order. An empty or placeholder allocation field is a defect, not a report.
