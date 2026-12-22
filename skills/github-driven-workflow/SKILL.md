@@ -157,25 +157,25 @@ Then read the results:
 ```sh
 # Workflow runs on the head; read these before the rollup
 gh api --paginate "repos/<owner>/<repo>/actions/runs?head_sha=<headRefOid>" \
-  --jq '.workflow_runs[] | {id, name, path, event, status, conclusion}'
+  --jq '.workflow_runs[] | {name, path, event, status, conclusion, run_started_at}'
 
-# Checks and statuses; detailsUrl of a workflow job contains its run id
+# Check runs and commit statuses
 gh pr view <N> --json statusCheckRollup --jq '.statusCheckRollup | map(
   if .__typename == "CheckRun"
-  then {name, workflowName, status, conclusion, startedAt, detailsUrl}
-  else {name: .context, state, startedAt} end)'
+  then {name, workflowName, status, conclusion}
+  else {name: .context, state} end)'
 ```
 
-| Entry | Passed | Pending | Failed |
+Judge GitHub Actions by workflow run: for each workflow and event, only the most recently started run on the head counts, and it covers all its jobs. Judge every rollup entry without a `workflowName` separately.
+
+| Result | Passed | Pending | Failed |
 |---|---|---|---|
-| `CheckRun` | `status` is `COMPLETED` and `conclusion` is `SUCCESS`, `NEUTRAL` or `SKIPPED` | `status` is not `COMPLETED` | any other `conclusion` |
+| Workflow run or `CheckRun` | `status` is completed and `conclusion` is success, neutral or skipped | `status` is not completed | any other `conclusion` |
 | `StatusContext` | `state` is `SUCCESS` | `state` is `PENDING` or `EXPECTED` | any other `state` |
 
-Entries repeat one check only if name, workflow and the run's event all match. Of repeats, judge only the most recently started; one that has not started counts as the most recent. Judge every other entry separately.
-
-- Any entry judged failed, or any other command error ⇒ stop.
-- Any entry judged pending, or an unfinished run of an expected workflow ⇒ pending, stop.
-- An expected check with no entry, or an expected workflow with no run for one of its triggering events ⇒ pending, stop with "CI not reported" and name it. An empty rollup is this case whenever CI is expected.
+- Any result judged failed, or any other command error ⇒ stop.
+- Any result judged pending ⇒ pending, stop.
+- A required check with no rollup entry, or an expected workflow with no run for one of its triggering events ⇒ pending, stop with "CI not reported" and name it. An empty rollup is this case whenever CI is expected.
 - Otherwise ⇒ pass. An empty rollup passes only when nothing is expected.
 
 **Labels**
