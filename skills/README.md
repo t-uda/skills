@@ -40,6 +40,7 @@ Current skills:
 - shell-script-engineering
 - claude-code-advanced-orchestration
 - textlint-cli
+- github-actions-quota
 - github-project-board-maintenance
 - math-claim-integrity
 - math-notation-consistency
