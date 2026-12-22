@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+"""Classify the state of an asynchronous PR review for github-driven-workflow §7.
+
+Usage: review-status.py <OWNER>/<REPO> <PR> <codex|copilot> [--since TIME]
+
+Prints one line on stdout and the reason on stderr:
+  evidence <url> <sha>  terminal evidence for the current head      exit 0
+  pending               awaiting a trigger or a result              exit 10
+  undispatched          no dispatch found for the current head      exit 14
+  stale <sha>           evidence only for another commit            exit 11
+  stalled               no terminal evidence within the deadline    exit 12
+  refused <url>         the route does not serve the account        exit 13
+Errors exit 1, usage errors 2. Read-only; needs an authenticated `gh`.
+See references/review-status.md.
+"""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+from datetime import datetime, timedelta, timezone
+
+EXIT = {"evidence": 0, "pending": 10, "stale": 11, "stalled": 12, "refused": 13, "undispatched": 14}
+
+CODEX = "chatgpt-codex-connector[bot]"
+COPILOT = "copilot-pull-request-reviewer[bot]"
+SUMMARY = "<!-- codex-pull-request-review-summary -->"
+STATE = re.compile(r"<!-- codex-review-state:v1 (\{.*?\}) -->")
+RECEIPT = re.compile(r"^\*\*Reviewed commit:\*\* `([0-9a-f]{7,40})`", re.M)
+REFUSAL = re.compile(r"To use Codex here, .*connect to github", re.I)
+TRIGGER = re.compile(r"@codex\b(?!.*\bsecurity\b).*\breview\b", re.I)
+UNABLE = re.compile(r"unable to review this pull request", re.I)
+REQUEST = re.compile(r"Review requested: codex @ ([0-9a-f]{40})\b")
+
+
+def when(text):
+    parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    if parsed.tzinfo is None:
+        raise ValueError(f"no time zone: {text}")
+    return parsed
+
+
+def gh(path):
+    done = subprocess.run(["gh", "api", path], capture_output=True, text=True)
+    if done.returncode:
+        raise RuntimeError(f"gh api {path}: {done.stderr.strip()}")
+    return json.loads(done.stdout)
+
+
+def gh_list(path):
+    items, page = [], 1
+    while True:
+        batch = gh(f"{path}?per_page=100&page={page}")
+        items += batch
+        if len(batch) < 100:
+            return items
+        page += 1
+
+
+def login(item):
+    return (item.get("user") or {}).get("login", "")
+
+
+def formal_reviews(reviews, bot):
+    """(time, sha, url) of the bot's submitted reviews; an empty body is only a thread reply."""
+    return [
+        (when(r["submitted_at"]), r["commit_id"], r["html_url"])
+        for r in reviews
+        if login(r) == bot and r["state"] != "PENDING" and r["commit_id"] and r["body"] and not UNABLE.search(r["body"])
+    ]
+
+
+def wait(start, now, args, reason):
+    if now - start >= timedelta(minutes=args.stall_after):
+        return "stalled", None, None, f"{reason}; no terminal evidence {args.stall_after:g} min after {start}"
+    return "pending", None, None, f"{reason} since {start}"
+
+
+def newest_evidence(found, head):
+    """Split evidence into the newest for the head and the newest for other commits."""
+    current = [e for e in found if head.startswith(e[1])]
+    other = [e for e in found if not head.startswith(e[1])]
+    return max(current, default=None), max(other, default=None)
+
+
+def classify_copilot(head, reviews, args, now):
+    current, other = newest_evidence(formal_reviews(reviews, COPILOT), head)
+    if current:
+        return "evidence", current[2], head, "formal review"
+    if args.since:
+        return wait(args.since, now, args, "dispatched (--since)")
+    if other:
+        return "stale", None, other[1], "formal review of another commit"
+    return "undispatched", None, None, "no dispatch time known; pass --since"
+
+
+def codex_summary(comments):
+    """The edited-in-place summary: (comment, code_review state) or None."""
+    for comment in reversed(comments):
+        body = comment["body"] or ""
+        if login(comment) == CODEX and body.startswith(SUMMARY):
+            match = STATE.search(body)
+            try:
+                review = (json.loads(match[1]).get("code_review") or {}) if match else {}
+            except ValueError:
+                review = {}
+            return comment, review
+    return None
+
+
+def codex_evidence(comments, reviews, reactions, summary):
+    found = formal_reviews(reviews, CODEX)
+    for comment in comments:
+        body = comment["body"] or ""
+        receipt = RECEIPT.search(body)
+        if login(comment) == CODEX and receipt and not body.startswith(SUMMARY):
+            found.append((when(comment["created_at"]), receipt[1], comment["html_url"]))
+    if summary:
+        comment, review = summary
+        # A run without findings can end with only 👍, which names no commit.
+        # The completed summary binds it to one.
+        sha = review.get("commit_sha")
+        clean = sha and review.get("status") == "completed" and review.get("has_any_findings") is False
+        if clean and not any(sha.startswith(e[1]) for e in found):
+            edited = when(comment["updated_at"])
+            if any(login(r) == CODEX and r["content"] == "+1" and when(r["created_at"]) >= edited for r in reactions):
+                found.append((edited, sha, comment["html_url"]))
+    return found
+
+
+def codex_dispatch(head, comments, args):
+    """(dispatch time or None, bound to the head, time of an unserved request for the head)."""
+    if args.since:
+        return args.since, True, None
+    newest = max((when(c["created_at"]) for c in comments if TRIGGER.match(c["body"] or "")), default=None)
+    requests = [(when(c["created_at"]), m[1]) for c in comments if (m := REQUEST.match(c["body"] or ""))]
+    filed, sha = max(requests, default=(None, None))
+    if sha != head:
+        return newest, False, None
+    if newest is None or newest < filed:
+        return None, False, filed
+    return newest, True, None
+
+
+def classify_codex(head, comments, reviews, reactions, args, now):
+    summary = codex_summary(comments)
+    found = codex_evidence(comments, reviews, reactions, summary)
+    current, other = newest_evidence(found, head)
+    if current:
+        return "evidence", current[2], head, "terminal evidence for the head"
+
+    dispatched, bound, unserved = codex_dispatch(head, comments, args)
+    edited = when(summary[0]["updated_at"]) if summary else None
+    run = summary[1] if summary and summary[1].get("commit_sha") == head else {}
+    if unserved and not (run and edited >= unserved):
+        return "pending", None, None, "trigger request filed, not served yet"
+
+    running = run.get("status") == "running" and now - edited < timedelta(minutes=args.stall_after)
+    refusals = [c for c in comments if login(c) == CODEX and REFUSAL.search(c["body"] or "")]
+    refusals = [c for c in refusals if not dispatched or when(c["created_at"]) >= dispatched]
+    signals = [e[0] for e in found] + ([edited] if edited else [])
+    if refusals and not running and not any(not dispatched or s >= dispatched for s in signals):
+        return "refused", refusals[-1]["html_url"], None, "the route did not accept the triggering account"
+
+    if run and not bound and (dispatched is None or edited > dispatched):
+        dispatched, bound = edited, True
+    if other and not run and not bound and (dispatched is None or other[0] >= dispatched):
+        return "stale", None, other[1], "terminal evidence for another commit"
+    if summary and not run and not bound and summary[1].get("status") == "completed" and (
+        dispatched is None or edited >= dispatched
+    ):
+        return "stale", None, summary[1]["commit_sha"], "completed summary for another commit"
+    other_run = summary and not run and not bound and dispatched and edited >= dispatched
+    if dispatched is None or other_run:
+        return "undispatched", None, None, "no dispatch found for the head"
+    if run.get("status") == "failed" and edited >= dispatched:
+        if now - edited >= timedelta(minutes=args.failed_grace):
+            return "stalled", None, None, f"run still failed {args.failed_grace:g} min after {edited}"
+    return wait(dispatched, now, args, f"run status {run.get('status') or 'unknown'}, dispatched")
+
+
+def parse(argv):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("repo", metavar="OWNER/REPO")
+    parser.add_argument("pr", type=int)
+    parser.add_argument("kind", choices=("codex", "copilot"))
+    parser.add_argument("--since", type=when, help="time of the dispatch for the current head (ISO 8601)")
+    parser.add_argument("--stall-after", type=float, metavar="MIN", default=os.environ.get("REVIEW_STALL_MINUTES", "20"))
+    parser.add_argument("--failed-grace", type=float, metavar="MIN", default=os.environ.get("REVIEW_FAILED_GRACE_MINUTES", "5"))
+    parser.add_argument("--now", type=when, default=None, help=argparse.SUPPRESS)
+    return parser.parse_args(argv)
+
+
+def main(argv=None):
+    args = parse(argv)
+    now = args.now or datetime.now(timezone.utc)
+    base = f"repos/{args.repo}"
+    try:
+        head = gh(f"{base}/pulls/{args.pr}")["head"]["sha"]
+        reviews = gh_list(f"{base}/pulls/{args.pr}/reviews")
+        if args.kind == "copilot":
+            result = classify_copilot(head, reviews, args, now)
+        else:
+            comments = gh_list(f"{base}/issues/{args.pr}/comments")
+            reactions = gh_list(f"{base}/issues/{args.pr}/reactions")
+            result = classify_codex(head, comments, reviews, reactions, args, now)
+    except (RuntimeError, OSError, ValueError, KeyError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    state, url, sha, reason = result
+    print(" ".join(part for part in (state, url, sha) if part))
+    print(reason, file=sys.stderr)
+    return EXIT[state]
+
+
+if __name__ == "__main__":
+    sys.exit(main())
