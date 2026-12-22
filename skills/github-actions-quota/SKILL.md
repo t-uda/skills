@@ -9,7 +9,8 @@ description: Measure and protect the included GitHub Actions allowance that priv
 
 - Standard GitHub-hosted runners are free in public repositories and do not draw on the allowance. **Private (and internal) repositories do.** Never count those free public minutes as quota pressure.
 - Two less common uses also draw on it: larger runners, even in public repositories, and Copilot sandbox compute and memory.
-- The allowance is a monthly dollar amount. On GitHub Team it is $18, about 3,000 minutes on a standard Linux runner at $0.006 a minute.
+- The allowance belongs to the **repository owner** (an organisation or a personal account), not to the person who triggers a run. All members of an organisation share one fixed amount; it does not grow with seats. Each owner has a separate allowance.
+- It is a monthly dollar amount: $18 on Pro and Team, $12 on Free, personal or organisation. At $0.006 a minute on a standard Linux runner, that is about 3,000 or 2,000 minutes.
 - When it runs out and extra spending is blocked, jobs do not start: "recent account payments have failed or your spending limit needs to be increased".
 - In billing data `gross - discount = net`. The discount covers both free public usage and the private allowance. So **net stays 0 even when the allowance is used up, and total gross overstates it.** Neither is the meter.
 - **The meter is the gross amount of the usage that draws on the allowance**: normally, private repositories only.

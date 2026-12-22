@@ -18,7 +18,7 @@ def gh(path, *extra):
 a = argparse.ArgumentParser(description=__doc__)
 a.add_argument("org")
 a.add_argument("--month", default=datetime.date.today().strftime("%Y-%m"), help="YYYY-MM")
-a.add_argument("--allowance", type=float, default=18.0, help="USD a month (GitHub Team: 18)")
+a.add_argument("--allowance", type=float, default=18.0, help="USD a month (Team: 18, Free: 12)")
 o = a.parse_args()
 year, month = map(int, o.month.split("-"))
 
