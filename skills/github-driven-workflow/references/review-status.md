@@ -27,7 +27,7 @@ The loop prints only the final state on stdout. An error ends it with status 1; 
 
 ## Dispatch time
 
-For Codex, the dispatch is the newest `@codex … review` comment. If the newest `Review requested: codex @ <sha>` names the current head, only a trigger after it counts. Without a request for the current head, a later edit of the summary for that head counts as its dispatch, which covers automatic reviews; until the summary appears, usually 10–20 s and once 82 s after the PR is opened or marked ready, the probe reports `undispatched`. Pass `--since` when the review was dispatched in another way, and always for Copilot. The time needs a zone, for example `2026-01-31T09:00:00Z`.
+For Codex, the dispatch is the newest `@codex … review` comment. If the newest `Review requested: codex @ <sha>` names the current head, only a trigger after it counts. If it names another commit, the first trigger after it does not count. The answers for a usage limit or an error name no commit, so after a push file the new request, or post the trigger, before running the probe. Without a request for the current head, a later edit of the summary for that head counts as its dispatch, which covers automatic reviews; until the summary appears, usually 10–20 s and once 82 s after the PR is opened or marked ready, the probe reports `undispatched`. Pass `--since` when the review was dispatched in another way, and always for Copilot. The time needs a zone, for example `2026-01-31T09:00:00Z`.
 
 ## Deadlines
 

@@ -142,14 +142,40 @@ def codex_dispatch(head, comments, args):
     """(dispatch time or None, bound to the head, time of an unserved request for the head)."""
     if args.since:
         return args.since, True, None
-    newest = max((when(c["created_at"]) for c in comments if TRIGGER.match(c["body"] or "")), default=None)
+    triggers = [when(c["created_at"]) for c in comments if TRIGGER.match(c["body"] or "")]
     requests = [(when(c["created_at"]), m[1]) for c in comments if (m := REQUEST.match(c["body"] or ""))]
     filed, sha = max(requests, default=(None, None))
-    if sha != head:
+    newest = max(triggers, default=None)
+    if sha is None:
         return newest, False, None
-    if newest is None or newest < filed:
-        return None, False, filed
-    return newest, True, None
+    served = [t for t in triggers if t >= filed]
+    if sha == head:
+        return (newest, True, None) if served else (None, False, filed)
+    # The first trigger after a request for another commit served that request.
+    return (newest if len(served) > 1 else None), False, None
+
+
+def codex_answer(comments, since, until):
+    """The newest answer after the dispatch that ends a run without a result."""
+    for c in reversed(comments):
+        if login(c) != CODEX or (since and when(c["created_at"]) < since) or (until and when(c["created_at"]) < until):
+            continue
+        if LIMIT.search(c["body"] or ""):
+            return "unavailable", c["html_url"], None, "the usage limit of the route is reached"
+        if BROKEN.search(c["body"] or ""):
+            return "stalled", None, None, f"the route reported an error: {c['html_url']}"
+    return None
+
+
+def answers_trigger(refusal, comments):
+    """False if the newest mention of @codex before the refusal is not a trigger, e.g. in a report."""
+    before = when(refusal["created_at"])
+    mentions = [
+        (when(c["created_at"]), bool(TRIGGER.match(c["body"])))
+        for c in comments
+        if login(c) != CODEX and "@codex" in (c["body"] or "").lower() and when(c["created_at"]) <= before
+    ]
+    return max(mentions, default=(None, True))[1]
 
 
 def unserved_request(filed, pull, args, now):
@@ -175,33 +201,27 @@ def classify_codex(pull, comments, reviews, reactions, args, now):
     edited = when(summary[0]["updated_at"]) if summary else None
     run = summary[1] if summary and summary[1].get("commit_sha") == head else {}
     running = run.get("status") == "running" and now - edited < timedelta(minutes=args.stall_after)
+    running = running and not codex_answer(comments, edited, None)
     if unserved and not running and not (run and edited >= unserved):
         return unserved_request(unserved, pull, args, now)
 
-    other_head = summary and not run and not bound and (dispatched is None or edited >= dispatched)
-    other_request = not run and not bound and any(REQUEST.match(c["body"] or "") for c in comments)
-    answers = [
-        c
-        for c in comments
-        if login(c) == CODEX and not other_head and when(c["created_at"]) >= (dispatched or when(c["created_at"]))
-    ]
-    if not (running and answers and edited > when(answers[-1]["created_at"])):
-        for c in reversed(answers):
-            # These answers name no commit; without a run, a request for another head shows whose they are.
-            if other_request and (LIMIT.search(c["body"] or "") or BROKEN.search(c["body"] or "")):
-                return "undispatched", None, None, "no dispatch found for the head"
-            if LIMIT.search(c["body"] or ""):
-                return "unavailable", c["html_url"], None, "the usage limit of the route is reached"
-            if BROKEN.search(c["body"] or ""):
-                return "stalled", None, None, f"the route reported an error: {c['html_url']}"
+    if run and not bound and (dispatched is None or edited > dispatched):
+        dispatched, bound = edited, True
+    # The answers name no commit; without a dispatch they may belong to an earlier head.
+    elsewhere = summary and not run and not bound and (dispatched is None or edited >= dispatched)
+    requested = any(REQUEST.match(c["body"] or "") for c in comments)
+    if not elsewhere and (dispatched or not requested):
+        answer = codex_answer(comments, dispatched, edited if running else None)
+        if answer:
+            return answer
+
     refusals = [c for c in comments if login(c) == CODEX and REFUSAL.search(c["body"] or "")]
     refusals = [c for c in refusals if not dispatched or when(c["created_at"]) >= dispatched]
+    refusals = [c for c in refusals if answers_trigger(c, comments)]
     signals = [e[0] for e in found] + ([edited] if edited else [])
     if refusals and not running and not any(not dispatched or s >= dispatched for s in signals):
         return "refused", refusals[-1]["html_url"], None, "the route did not accept the triggering account"
 
-    if run and not bound and (dispatched is None or edited > dispatched):
-        dispatched, bound = edited, True
     if other and not run and not bound and (dispatched is None or other[0] >= dispatched):
         return "stale", None, other[1], "terminal evidence for another commit"
     if summary and not run and not bound and summary[1].get("status") == "completed" and (

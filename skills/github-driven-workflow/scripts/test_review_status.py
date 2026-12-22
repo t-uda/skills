@@ -222,6 +222,12 @@ class ReviewStatus(unittest.TestCase):
         self.check(14, "undispatched", "10:32", [summary(OLD, "failed", "09:00", findings=True), limit("09:01")])
         direct = [summary(OLD, "completed", "09:00", findings=False), trigger("10:01"), answer]
         self.check(15, out, "10:03", direct)
+        self.check(15, out, "10:03", [request(OLD, "08:58"), trigger("08:59"), *direct])
+        self.check(15, out, "10:03", [summary(HEAD, "failed", findings=True), answer])
+        earlier = [request(OLD, "09:00"), trigger("09:01"), limit("09:02")]
+        self.check(10, "pending", "10:02", [*earlier, summary(HEAD, "failed", "10:01")])
+        self.check(12, "stalled", "10:06", [*earlier, summary(HEAD, "failed", "10:01")])
+        self.check(10, "pending", "10:02", [*earlier, summary(HEAD, "completed", "10:01")])
         self.check(0, f"evidence {URL}issuecomment-10:35 {HEAD}", "10:36", [*self.asked, answer, receipt(HEAD, "10:35")])
 
     def test_reported_error_stalls_at_once(self):
@@ -229,6 +235,7 @@ class ReviewStatus(unittest.TestCase):
         self.check(12, "stalled", "10:04", [*self.asked, broken])
         self.check(12, "stalled", "10:04", [*self.asked, summary(HEAD, "running"), broken])
         self.check(10, "pending", "10:06", [*self.asked, broken, trigger("10:05")])
+        self.check(10, "pending", "10:06", [*self.asked, summary(HEAD, "running"), broken, request(HEAD, "10:05")])
 
     def test_review_with_findings_wins_over_a_receipt_of_the_same_run(self):
         both = [*self.asked, receipt(HEAD, "10:05")]
@@ -245,6 +252,10 @@ class ReviewStatus(unittest.TestCase):
         self.check(10, "pending", "10:07", automatic)
         self.check(13, f"refused {URL}issuecomment-10:06", "10:30", automatic)
         self.check(10, "pending", "10:23", [*self.asked, refusal("10:02"), trigger("10:22")])
+
+    def test_refusal_of_a_mention_in_a_report(self):
+        report = comment("agent", "10:02", "The trigger `@codex review` was posted.")
+        self.check(10, "pending", "10:04", [*self.asked, report, refusal("10:03")])
 
     def test_copilot(self):
         bot, since = "copilot-pull-request-reviewer[bot]", ["--since", at("10:00")]
