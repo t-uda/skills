@@ -17,6 +17,7 @@ Give one reasoned recommendation; do not lay out a menu and hedge. Prefer honest
 - Wiring already-proven parts together, isolating a missing pillar, or porting external Lean code into the repo.
 - Reviewing a `sorry`/`axiom` count, or an agent's claim that a result is complete.
 - Deciding whether a target is "done."
+- Diagnosing a declaration that is slow to elaborate or kernel-check, including one that succeeds but makes every rebuild wait.
 
 ## Two pillars
 
@@ -50,6 +51,16 @@ Do this *before* proving, on every new statement, field, or hypothesis.
 - **Standard over bespoke.** Take the classical, textbook route; name the concrete standard method rather than over-stating the prerequisite. Before declaring a wall, check whether a raw/low-level version of the lemma already exists in Mathlib and can be lifted (e.g. by density). Reach for a standard Mathlib lemma before inventing a private mechanism.
 - **Descriptive shipped names; scratch labels are fine.** Shipped Lean `def`/`theorem` names must describe what they prove. Opaque numbering (`S1`–`S8`, `Phase`, `Priority`, `T5`) is fine as internal orchestration/scratch labels but must never leak into formal names — a reader seeing `T5` learns nothing. Reformat ported/external code as your own: rename and repackage rather than preserving foreign structure verbatim.
 - **Intrinsically slow elaboration is a design smell.** A genuinely slow `lake build` / elaboration is an early warning of combinatorial trouble: an exploding or looping `simp` set, `decide`/`norm_num` on large terms, runaway typeclass resolution, or `omega`/`grind` on a huge goal. Treat it as a signal to restructure, not just a wait. (This is distinct from infrastructure flakiness — see the verification ritual.)
+
+## Slow declarations
+
+A declaration that type-checks but takes minutes on every rebuild is as much a target as one that times out: choose targets by measured cost, not by whether a limit was once hit.
+
+- **Measure in a build the work needs anyway.** Record the module's wall time and a per-declaration profile separately, apart from queue, import and memory effects; do not start a cold or repository-wide build for timings.
+- **Split elaborator from kernel first.** If the declaration passes with kernel checking skipped (`set_option debug.skipKernelTC true in`, diagnostic only), look for an expensive conversion in the proof term instead of tuning tactics.
+- **One change at a time, under the original type and default limits.** Re-measure identically after each; keep a change only if the improvement reproduces and statements and axiom sets are unchanged. If the cost is spread out or nothing helps, close with the measurements and no speculative rewrite.
+- **Calibrate a custom diagnostic** on one example that must pass and one that must be flagged before trusting it on the target.
+- **Fix the stopping rule as a number before starting** (e.g. two essentially different designs fail). Then hand the strongest available model the declaration's type, the failure site, the measurements, the changes tried and the constraints to keep.
 
 ## Verification ritual
 
