@@ -37,7 +37,14 @@ For Codex, the dispatch is the newest `@codex … review` comment. If the newest
 | Time a `failed` run must stay unchanged to count as stalled | 5 min | `--failed-grace` | `REVIEW_FAILED_GRACE_MINUTES` |
 | Wait for the trigger actor after a request | 10 min | `--request-wait` | `REVIEW_REQUEST_WAIT_MINUTES` |
 
-The Codex deadline rests on 317 reviews triggered between 2026-12-05 and 2026-12-22: median 1.5 min, 99th percentile 3.5 min, longest 7.4 min. The Copilot deadline is unmeasured.
+These defaults rest on PRs in five repositories, measured on 2026-12-22 for the period from 2026-12-05. Measure again when the relay or Codex changes.
+
+| Interval | Sample | Median | 99th percentile | Longest |
+|---|---|---|---|---|
+| Codex trigger to result | 317 | 1.5 min | 3.5 min | 7.4 min |
+| Servable trigger request (PR ready and labelled) to trigger, relay polling every 3 min, first hour of operation excluded | 294 | 1.4 min | 3.1 min | 3.2 min |
+
+In the same period the Codex usage limit was reached on 7 PRs and Codex reported an error on 1. No review stalled in silence, only one head was requested again after its trigger, and no Copilot review was run, so the rules for these cases and the Copilot deadline are untested.
 
 ## Codex signals
 
