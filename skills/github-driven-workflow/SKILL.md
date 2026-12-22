@@ -82,7 +82,18 @@ When the acting account is not accepted, file a trigger request instead:
 - The trigger actor is whichever account and runner the project configures (see the `review-trigger-relay` skill). It posts the accepted trigger for the requested head; the request is served once that trigger comment follows it.
 - After every push that changes reviewed content, file a new request for the new head.
 
-A filed request is a wait state, not a blocker. Continue all work that does not depend on the review, re-check at bounded intervals, and do not record a bypass or ask the owner while the request is pending. Escalate only when the project configures no trigger actor, or a filed request receives no trigger after the project's stated wait.
+A filed request is a wait state, not a blocker. Continue all work that does not depend on the review, re-check at bounded intervals, and do not record a bypass or ask the owner while the request is pending. Escalate only when the project configures no trigger actor, a filed request receives no trigger after the project's stated wait, or a review has stalled twice and the policy permits no other route.
+
+#### Asynchronous reviews
+
+A review is *dispatched* once the trigger is posted, not when a trigger request is filed. From then on it is *in progress* until it yields terminal evidence or stalls.
+
+- **Progress** — status tables, badges, reactions, and labels such as `running` or `failed`, which a reviewer may edit in place — is neither evidence nor failure. It never justifies a new request.
+- **Terminal evidence** is acceptable evidence (below) that names, or is bound to, the current head SHA. Evidence for another SHA is stale.
+- **Refused** — the route answers that it does not serve the acting account. No review was dispatched; use *Trigger identity*.
+- **Stalled** — no terminal evidence for the current head within the deadline after dispatch. The project states the deadline for each route; without one, use 20 minutes.
+
+On the first stall, request the review once more through the same route, within its rate limits; for a trigger actor, file a new trigger request for the same head. On the second stall for that head, switch to another route the reviewer policy permits, such as a Codex CLI review posted as a review artifact; if there is none, escalate to the owner.
 
 Acceptable evidence on the PR:
 
@@ -93,7 +104,7 @@ Acceptable evidence on the PR:
 - An explicit user PR comment clearly framed as a review (concrete findings or approval), even if not posted as a formal GitHub Review event.
 - Another reviewer agent recorded with `Reviewed-by: <reviewing-entity-id>` distinct from the implementer. Independence is judged by the recorded identity, not by the GitHub poster.
 
-Self-reviews, local notes, unlinked claims, generic activity comments, pending draft reviews and unsupported markers do not qualify. Formal Review events and valid comment-based reviews carry equal weight. Pick the lowest-friction route the reviewer policy allows; do not exhaust slow async routes when a faster durable route is already available. Asynchronous routes require waiting; switch routes only when the policy permits another route.
+Self-reviews, local notes, unlinked claims, generic activity comments, pending draft reviews and unsupported markers do not qualify. Formal Review events and valid comment-based reviews carry equal weight. Pick the lowest-friction route the reviewer policy allows; do not exhaust slow async routes when a faster durable route is already available. Switch routes only when the policy permits another route.
 
 #### Dispose of feedback
 
@@ -239,7 +250,7 @@ Stop conditions:
 - Issue missing or ambiguous, or missing Scope/Acceptance after reading its decision comments.
 - Current branch is `main`, or PR is missing or draft.
 - PR lacks `Closes #<issue>`.
-- **Review missing** — no qualifying evidence covers the relevant final change and no authorized bypass is recorded. Request review per §7; a pending trigger request is a wait, not a stop.
+- **Review missing** — no qualifying evidence covers the relevant final change and no authorized bypass is recorded. Request review per §7; a pending trigger request or a review in progress is a wait, not a stop.
 - **Blocking feedback unresolved** — fix, verify and record its disposition, then obtain review of the changed content as §7 requires.
 - **Actual required decision outstanding** — a decision reserved by the governing context is unmet. This is the only owner-wait case; pause the dependent action and continue independent work.
 - CI not `SUCCESS`, pending, or command errored.
