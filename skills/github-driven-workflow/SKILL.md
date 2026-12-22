@@ -126,11 +126,11 @@ Run all checks before merging.
 **PR state**
 
 ```sh
-gh pr view <N> --json state,isDraft \
-  --jq '{open: (.state == "OPEN"), notDraft: (.isDraft == false)}'
+gh pr view <N> --json state,isDraft,baseRefName,headRefOid \
+  --jq '{open: (.state == "OPEN"), notDraft: (.isDraft == false), baseRefName, headRefOid}'
 ```
 
-Both must be `true`.
+`open` and `notDraft` must be `true`.
 
 **CI checks**
 
@@ -146,8 +146,8 @@ gh api repos/<owner>/<repo>/branches/<base> \
   --jq '.protection.required_status_checks.contexts // [] | .[]'
 
 # Workflows that may run for this PR; read each match's triggers and filters (exit 1 means no match)
-git fetch origin pull/<N>/head
-git grep -nE 'pull_request|push' <headRefOid> -- ':/.github/workflows'
+git fetch origin <base> <default> pull/<N>/head
+git grep -nE 'pull_request|push' <headRefOid> origin/<base> origin/<default> -- ':/.github/workflows'
 ```
 
 Expected are every required check or workflow and every workflow that the latest push to this PR triggers. `pull_request` filters match the base branch; `push` filters match the head branch, in same-repository PRs only; `pull_request_target` is read from the default branch's copy of the workflow. A workflow whose `types` exclude `synchronize` is expected only if the PR has had no push since the event it runs on. A 403 saying that the repository's plan lacks the feature means that no such rule is enforced: treat it as an empty result.
@@ -155,14 +155,15 @@ Expected are every required check or workflow and every workflow that the latest
 Then read the results:
 
 ```sh
+# Workflow runs on the head; read these before the rollup
+gh api --paginate "repos/<owner>/<repo>/actions/runs?head_sha=<headRefOid>" \
+  --jq '.workflow_runs[] | {id, name, path, event, status, conclusion}'
+
+# Checks and statuses; detailsUrl of a workflow job contains its run id
 gh pr view <N> --json statusCheckRollup --jq '.statusCheckRollup | map(
   if .__typename == "CheckRun"
   then {name, workflowName, status, conclusion, startedAt, detailsUrl}
   else {name: .context, state, startedAt} end)'
-
-# Workflow runs on the head; the run id also appears in detailsUrl
-gh api --paginate "repos/<owner>/<repo>/actions/runs?head_sha=<headRefOid>" \
-  --jq '.workflow_runs[] | {id, name, path, event, status, conclusion}'
 ```
 
 | Entry | Passed | Pending | Failed |
@@ -172,9 +173,9 @@ gh api --paginate "repos/<owner>/<repo>/actions/runs?head_sha=<headRefOid>" \
 
 Entries repeat one check only if name, workflow and the run's event all match. Of repeats, judge only the most recently started; one that has not started counts as the most recent. Judge every other entry separately.
 
-- Any failed entry, or any other command error ⇒ stop.
-- Any pending entry, or an unfinished run of an expected workflow ⇒ pending, stop.
-- An expected check or workflow with no entry ⇒ pending, stop with "CI not reported" and name it. An empty rollup is this case whenever CI is expected.
+- Any entry judged failed, or any other command error ⇒ stop.
+- Any entry judged pending, or an unfinished run of an expected workflow ⇒ pending, stop.
+- An expected check with no entry, or an expected workflow with no run for one of its triggering events ⇒ pending, stop with "CI not reported" and name it. An empty rollup is this case whenever CI is expected.
 - Otherwise ⇒ pass. An empty rollup passes only when nothing is expected.
 
 **Labels**
