@@ -1,17 +1,18 @@
 ---
 name: github-actions-quota
-description: Measure and protect the included GitHub Actions allowance that private repositories consume. Use before adding or changing a workflow in a private repository, before work that will trigger many CI runs there (long PR series, autonomous loops), when CI jobs do not start because of billing or a spending limit, and when asked about Actions minutes, quota, billing, gross/net amounts or "the meter". Not for public repositories, whose standard runners are free.
+description: Measure and protect the included GitHub Actions allowance that private repositories consume. Use before adding or changing a workflow in a private repository, before work that will trigger many CI runs there (long PR series, autonomous loops), when CI jobs do not start because of billing or a spending limit, and when asked about Actions minutes, quota, billing, gross/net amounts or "the meter". Not for public repositories on standard runners, which are free.
 ---
 
 # GitHub Actions quota
 
 ## Facts
 
-- Standard GitHub-hosted runners are free in public repositories and do not draw on the allowance. **Only private (and internal) repositories do.** Never count public minutes as quota pressure.
+- Standard GitHub-hosted runners are free in public repositories and do not draw on the allowance. **Private (and internal) repositories do.** Never count those free public minutes as quota pressure.
+- Two less common uses also draw on it: larger runners, even in public repositories, and Copilot sandbox compute and memory.
 - The allowance is a monthly dollar amount. On GitHub Team it is $18, about 3,000 minutes on a standard Linux runner at $0.006 a minute.
 - When it runs out and extra spending is blocked, jobs do not start: "recent account payments have failed or your spending limit needs to be increased".
 - In billing data `gross - discount = net`. The discount covers both free public usage and the private allowance. So **net stays 0 even when the allowance is used up, and total gross overstates it.** Neither is the meter.
-- **The meter is the gross amount of private repositories only, against the allowance.**
+- **The meter is the gross amount of the usage that draws on the allowance**: normally, private repositories only.
 
 Source: <https://docs.github.com/en/billing/concepts/product-billing/github-actions>. Check it if a price or allowance matters; they change.
 
@@ -23,7 +24,7 @@ python3 scripts/meter.py <org> [--month YYYY-MM] [--allowance USD]
 
 Run it from this skill's directory. It is read-only and needs `gh` logged in as an organisation owner or billing manager. It classifies repositories by their *current* visibility and counts unknown (deleted) ones as private. Recent runs may not be billed yet.
 
-In the web UI: organisation Settings → Billing & Licensing → Usage, grouped by repository; add up the private ones only.
+In the web UI: organisation Settings → Billing & Licensing → Usage, grouped by repository; add up the private ones, plus any larger-runner or sandbox usage.
 
 To find what uses the minutes in one repository, group job run times by job name, event (`pull_request` / `push`) and conclusion. Measure before choosing what to cut: the job that looks odd is often not the expensive one.
 

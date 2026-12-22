@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""Show how much of the included Actions allowance private repositories used in a month."""
+"""Show how much of the included Actions compute allowance was used in a month."""
 import argparse, collections, datetime, json, subprocess, sys
 
 RATE = 0.006  # USD per minute, standard Linux runner; used only to express dollars as minutes
+# Standard runners are free in public repositories; every other runner SKU is billed there too.
+STANDARD = {"actions_linux", "actions_linux_arm", "actions_linux_slim",
+            "actions_windows", "actions_windows_arm", "actions_macos"}
 
 
 def gh(path, *extra):
@@ -26,18 +29,28 @@ items = json.loads(gh(f"orgs/{o.org}/settings/billing/usage?year={year}&month={m
 use = collections.defaultdict(lambda: [0.0, 0.0])
 public = 0.0
 for u in items:
-    if u["product"].lower() != "actions" or u["unitType"].lower() != "minutes":
+    # The report may give display names ("Actions Linux") and "owner/repo" or bare repository names.
+    product, sku = (u[k].lower().replace(" ", "_") for k in ("product", "sku"))
+    repo = u.get("repositoryName", "").rsplit("/", 1)[-1]
+    kind = vis.get(repo, "unknown, counted as private")
+    if "sandbox" in product or "sandbox" in sku:  # Copilot sandbox compute and memory share the allowance
+        if "snapshot" not in sku:
+            use[repo or "(no repository)", "Copilot sandbox"][1] += u["grossAmount"]
         continue
-    if vis.get(u["repositoryName"]) == "public":
-        public += u["quantity"]
+    if product != "actions" or u["unitType"].lower() != "minutes":
         continue
-    use[u["repositoryName"]][0] += u["quantity"]
-    use[u["repositoryName"]][1] += u["grossAmount"]
+    if kind == "public":
+        if sku in STANDARD:
+            public += u["quantity"]
+            continue
+        kind = "public, larger runner"
+    use[repo, kind][0] += u["quantity"]
+    use[repo, kind][1] += u["grossAmount"]
 
 minutes, usd = (sum(v[i] for v in use.values()) for i in (0, 1))
 left = max(o.allowance - usd, 0)
-print(f"{o.org} {o.month}: private ${usd:.2f} of ${o.allowance:.2f} ({usd / o.allowance:.0%}), {minutes:.0f} min")
+print(f"{o.org} {o.month}: ${usd:.2f} of ${o.allowance:.2f} used ({usd / o.allowance:.0%}), {minutes:.0f} runner min")
 print(f"left: ${left:.2f}, about {left / RATE:.0f} standard Linux min")
-for name, (m, g) in sorted(use.items(), key=lambda x: -x[1][1]):
-    print(f"  {name:<32}{m:>7.0f} min  ${g:.2f}  {vis.get(name, 'unknown, counted as private')}")
-print(f"public, free, not counted: {public:.0f} min")
+for (name, kind), (m, g) in sorted(use.items(), key=lambda x: -x[1][1]):
+    print(f"  {name:<32}{m:>7.0f} min  ${g:.2f}  {kind}")
+print(f"public on standard runners, free, not counted: {public:.0f} min")
