@@ -82,26 +82,26 @@ When the acting account is not accepted, file a trigger request instead:
 - The trigger actor is whichever account and runner the project configures (see the `review-trigger-relay` skill). It posts the accepted trigger for the requested head; the request is served once that trigger comment follows it.
 - After every push that changes reviewed content, file a new request for the new head.
 
-A filed request is a wait state, not a blocker. Continue all work that does not depend on the review, re-check at bounded intervals, and do not record a bypass or ask the owner while the request is pending. Escalate only when the project configures no trigger actor, a filed request receives no trigger after the project's stated wait, or a review has stalled twice and the policy permits no other route.
+A filed request is a wait state, not a blocker. Continue all work that does not depend on the review, re-check at bounded intervals, and do not record a bypass or ask the owner while the request is pending or the review is in progress. Escalate only when the project configures no trigger actor, a filed request receives no trigger after the project's stated wait, or a review has stalled twice and the policy permits no other route.
 
 #### Asynchronous reviews
 
-A review is *dispatched* once the trigger is posted, not when a trigger request is filed. From then on it is *in progress* until it yields terminal evidence or stalls.
+A review is *dispatched* once the trigger is posted or an automatic review starts, not when a trigger request is filed. From then on it is *in progress* until it yields terminal evidence or stalls. Do not request a review of a head that already has one in progress.
 
-- **Progress** — status tables, badges, reactions, and labels such as `running` or `failed`, which a reviewer may edit in place — is neither evidence nor failure. It never justifies a new request.
+- **Progress** — status tables, badges, reactions on their own, and labels such as `running` or `failed`, which a reviewer may edit in place — is neither evidence nor failure, and by itself never justifies a new request.
 - **Terminal evidence** is acceptable evidence (below) that names, or is bound to, the current head SHA. Evidence for another SHA is stale.
-- **Refused** — the route answers that it does not serve the acting account. No review was dispatched; use *Trigger identity*.
-- **Stalled** — no terminal evidence for the current head within the deadline after dispatch. The project states the deadline for each route; without one, the default of the probe below applies.
+- **Refused** — the route answers that it does not serve the triggering account. No review was dispatched; use *Trigger identity*. If the trigger actor's own account is refused, treat the project as having no trigger actor.
+- **Stalled** — no terminal evidence for the current head within the deadline after dispatch, or a failed run that stays unchanged past its grace period. The project states both times for each route; otherwise the probe's defaults apply.
 
-For Codex and Copilot, read the state with `scripts/review-status.py <OWNER>/<REPO> <PR> <codex|copilot>` instead of interpreting comments. [references/review-status.md](references/review-status.md) lists its results, deadlines and the signals behind them. The probe establishes only that terminal evidence exists; §8 still requires reading it.
+For Codex and Copilot, read the state with `scripts/review-status.py <OWNER>/<REPO> <PR> <codex|copilot> [--since <dispatch-time>]` instead of interpreting comments; Copilot needs `--since`. See [references/review-status.md](references/review-status.md) for its results and defaults. The probe establishes only that terminal evidence exists; §8 still requires reading it.
 
-On the first stall, request the review once more through the same route, within its rate limits; for a trigger actor, file a new trigger request for the same head. On the second stall for that head, switch to another route the reviewer policy permits, such as a Codex CLI review posted as a review artifact; if there is none, escalate to the owner.
+On the first stall, request the review once more through the same route, within its rate limits, unless the policy permits a faster durable route. For a trigger actor, file a new trigger request for the same head. On the second stall of that route for that head, switch to another route the reviewer policy permits, such as a Codex CLI review posted as a review artifact. If there is none, use a bypass that is already authorized; otherwise escalate to the owner.
 
 Acceptable evidence on the PR:
 
 - A formal GitHub PR review (approved, changes requested, or commented) by a non-author human.
 - A Copilot code review result.
-- A `@codex` review (independent regardless of who posted the request) — typically a formal Review event, occasionally a top-level comment that the agent recognizes as a review.
+- A `@codex` review (independent regardless of who posted the request) — typically a formal Review event, occasionally a top-level comment that the agent recognizes as a review or, without findings, a completed summary confirmed by 👍.
 - A Codex CLI review artifact posted as a PR comment, identifying the reviewer and covering the diff.
 - An explicit user PR comment clearly framed as a review (concrete findings or approval), even if not posted as a formal GitHub Review event.
 - Another reviewer agent recorded with `Reviewed-by: <reviewing-entity-id>` distinct from the implementer. Independence is judged by the recorded identity, not by the GitHub poster.
@@ -114,7 +114,7 @@ Make the disposition of feedback requiring action traceable on the PR through re
 
 #### Authorized bypass
 
-When no review route is viable and no trigger request is pending, record the bypass on the PR with a comment citing the authorization:
+When no review route is viable, no trigger request is pending and no review is in progress, record the bypass on the PR with a comment citing the authorization:
 
 ```sh
 gh pr comment <N> --body 'Bypass: independent review waived. Authorization: <provenance>. Reason: <reason>.'

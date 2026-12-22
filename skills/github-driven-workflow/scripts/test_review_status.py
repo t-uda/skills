@@ -68,12 +68,13 @@ def trigger(clock):
     return comment("owner", clock, "@codex review")
 
 
-def review(user, sha, clock, state="COMMENTED"):
+def review(user, sha, clock, state="COMMENTED", body="### 💡 Codex Review"):
     return {
         "user": {"login": user},
         "submitted_at": at(clock),
         "commit_id": sha,
         "state": state,
+        "body": body,
         "html_url": f"{URL}pullrequestreview-{clock}",
     }
 
@@ -134,6 +135,11 @@ class ReviewStatus(unittest.TestCase):
         self.check(0, found, "10:06", self.asked, [review(CODEX, HEAD, "10:05")])
         self.check(10, "pending", "10:06", self.asked, [review(CODEX, HEAD, "10:05", "PENDING")])
         self.check(10, "pending", "10:06", self.asked, [review("someone", HEAD, "10:05")])
+        self.check(10, "pending", "10:06", self.asked, [review(CODEX, HEAD, "10:05", body="")])
+
+    def test_receipt_is_preferred_to_the_summary(self):
+        done = [*self.asked, summary(HEAD, "completed", edited="10:06", findings=False), receipt(HEAD, "10:05")]
+        self.check(0, f"evidence {URL}issuecomment-10:05 {HEAD}", "10:07", done, reactions=[thumb("10:06")])
 
     def test_completed_summary_for_another_commit_is_stale(self):
         old = [trigger("09:00"), summary(OLD, "completed", "09:01", "09:05", True)]
@@ -150,6 +156,25 @@ class ReviewStatus(unittest.TestCase):
         self.check(10, "pending", "10:20", running)
         self.check(12, "stalled", "10:21", running)
         self.check(10, "pending", "10:21", running, extra=["--stall-after", "30"])
+
+    def test_newest_trigger_restarts_the_wait(self):
+        again = [*self.asked, trigger("10:25"), summary(HEAD, "running", edited="10:26")]
+        self.check(10, "pending", "10:27", again)
+        self.check(12, "stalled", "10:45", again)
+        self.check(10, "pending", "10:27", [*self.asked, summary(HEAD, "failed", edited="10:05"), trigger("10:25")])
+
+    def test_request_for_an_older_head(self):
+        old = [request(OLD, "10:00"), trigger("10:01"), summary(OLD, "running", edited="10:02")]
+        self.check(12, "stalled", "10:30", old)
+        reviewed = [review(CODEX, OLD, "10:05")]
+        self.check(11, f"stale {OLD}", "10:30", old, reviewed)
+        self.check(10, "pending", "10:30", [*old, trigger("10:29")], reviewed)
+
+    def test_no_dispatch(self):
+        self.check(14, "undispatched", "10:00")
+        self.check(14, "undispatched", "10:00", [summary(OLD, "failed", "09:00")])
+        self.check(14, "undispatched", "10:00", [comment("owner", "09:00", "@codex security review")])
+        self.check(14, "undispatched", "10:00", kind="copilot")
 
     def test_automatic_review_without_a_trigger(self):
         self.check(10, "pending", "10:02", [summary(HEAD, "running")])
@@ -168,6 +193,10 @@ class ReviewStatus(unittest.TestCase):
     def test_refusal_of_another_account_does_not_hide_the_run(self):
         self.check(10, "pending", "10:02", [refusal("09:00"), *self.asked])
         self.check(10, "pending", "10:04", [*self.asked, summary(HEAD, "running"), refusal("10:03")])
+        automatic = [summary(HEAD, "running", edited="10:02"), trigger("10:05"), refusal("10:06")]
+        self.check(10, "pending", "10:07", automatic)
+        self.check(13, f"refused {URL}issuecomment-10:06", "10:30", automatic)
+        self.check(10, "pending", "10:23", [*self.asked, refusal("10:02"), trigger("10:22")])
 
     def test_copilot(self):
         bot, since = "copilot-pull-request-reviewer[bot]", ["--since", at("10:00")]
@@ -176,13 +205,17 @@ class ReviewStatus(unittest.TestCase):
         self.check(11, f"stale {OLD}", "10:06", reviews=[review(bot, OLD, "09:05")], kind="copilot")
         self.check(10, "pending", "10:06", reviews=[review(bot, OLD, "09:05")], kind="copilot", extra=since)
         self.check(12, "stalled", "10:20", kind="copilot", extra=since)
+        unable = "Copilot encountered an error and was unable to review this pull request."
+        self.check(10, "pending", "10:06", reviews=[review(bot, HEAD, "10:05", body=unable)], kind="copilot", extra=since)
 
     def test_reads_every_page(self):
         chatter = [comment("someone", "09:00", "note") for _ in range(100)]
         self.check(0, f"evidence {URL}issuecomment-10:05 {HEAD}", "10:06", [*chatter, receipt(HEAD, "10:05")])
 
-    def test_failed_query_is_an_error(self):
+    def test_errors(self):
         self.check(1, "", "10:00", drop=["repos/o/r/issues/1/comments"])
+        self.check(2, "", "10:00", extra=["--since", "2026-12-13T10:00:00"])
+        self.check(2, "", "10:00", env={"REVIEW_STALL_MINUTES": "soon"})
 
 
 if __name__ == "__main__":
