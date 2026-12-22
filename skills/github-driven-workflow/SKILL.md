@@ -134,12 +134,41 @@ Both must be `true`.
 
 **CI checks**
 
+Decide from configuration, not from the rollup, which checks this PR should have:
+
 ```sh
-gh pr view <N> --json statusCheckRollup \
-  --jq '.statusCheckRollup | map({name, state})'
+# Required checks of the base branch: rulesets, then classic protection
+gh api --paginate repos/<owner>/<repo>/rules/branches/<base> \
+  --jq '.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context'
+gh api repos/<owner>/<repo>/branches/<base> \
+  --jq '.protection.required_status_checks.contexts // [] | .[]'
+
+# Workflows that may run for this PR; read each match's triggers and filters (exit 1 means no match)
+git grep -nE 'pull_request|push' <headRefOid> -- .github/workflows
 ```
 
-Empty array ⇒ pass. Any non-`SUCCESS` state, or command error ⇒ stop.
+Expected are every required check and every workflow whose `pull_request`, `pull_request_target` or `push` trigger matches this PR after its branch, path and type filters. A 403 saying that the repository's plan lacks the feature means that no such rule exists.
+
+Then read the results:
+
+```sh
+gh pr view <N> --json statusCheckRollup --jq '.statusCheckRollup | map(
+  if .__typename == "CheckRun"
+  then {name, workflowName, status, conclusion, startedAt}
+  else {name: .context, state, startedAt} end)'
+```
+
+When a check appears more than once, use the most recently started entry.
+
+| Entry | Passed | Pending | Failed |
+|---|---|---|---|
+| `CheckRun` | `status` is `COMPLETED` and `conclusion` is `SUCCESS`, `NEUTRAL` or `SKIPPED` | `status` is not `COMPLETED` | any other `conclusion` |
+| `StatusContext` | `state` is `SUCCESS` | `state` is `PENDING` or `EXPECTED` | any other `state` |
+
+- Any failed entry or command error ⇒ stop.
+- Any pending entry ⇒ pending, stop.
+- An expected check or workflow with no entry ⇒ pending, stop with "CI not reported" and name it. An empty rollup is this case whenever CI is expected.
+- Otherwise ⇒ pass. An empty rollup passes only when nothing is expected.
 
 **Labels**
 
@@ -242,7 +271,7 @@ Stop conditions:
 - **Review missing** — no qualifying evidence covers the relevant final change and no authorized bypass is recorded. Request review per §7; a pending trigger request is a wait, not a stop.
 - **Blocking feedback unresolved** — fix, verify and record its disposition, then obtain review of the changed content as §7 requires.
 - **Actual required decision outstanding** — a decision reserved by the governing context is unmet. This is the only owner-wait case; pause the dependent action and continue independent work.
-- CI not `SUCCESS`, pending, or command errored.
+- CI failed, pending, or expected but not reported (§8), or a CI command errored.
 - Unresolved review thread count nonzero or query errored.
 - PR body has unchecked task boxes.
 - PR has a blocking label.
