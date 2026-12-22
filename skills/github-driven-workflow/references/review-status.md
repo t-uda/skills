@@ -26,7 +26,7 @@ The loop prints only the final state on stdout. An error ends it with status 1; 
 
 ## Dispatch time
 
-For Codex, the dispatch is the newest `@codex … review` comment. If the newest `Review requested: codex @ <sha>` names the current head, only a trigger after it counts. An automatic review counts from the last edit of its summary. Pass `--since` when the review was dispatched in another way, and always for Copilot. The time needs a zone, for example `2026-01-31T09:00:00Z`.
+For Codex, the dispatch is the newest `@codex … review` comment. If the newest `Review requested: codex @ <sha>` names the current head, only a trigger after it counts. Without a request for the current head, a later edit of the summary for that head counts as its dispatch, which covers automatic reviews. Pass `--since` when the review was dispatched in another way, and always for Copilot. The time needs a zone, for example `2026-01-31T09:00:00Z`.
 
 ## Deadlines
 

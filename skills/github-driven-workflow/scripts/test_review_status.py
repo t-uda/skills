@@ -136,6 +136,7 @@ class ReviewStatus(unittest.TestCase):
         self.check(10, "pending", "10:06", self.asked, [review(CODEX, HEAD, "10:05", "PENDING")])
         self.check(10, "pending", "10:06", self.asked, [review("someone", HEAD, "10:05")])
         self.check(10, "pending", "10:06", self.asked, [review(CODEX, HEAD, "10:05", body="")])
+        self.check(10, "pending", "10:06", self.asked, [review(CODEX, None, "10:05")])
 
     def test_receipt_is_preferred_to_the_summary(self):
         done = [*self.asked, summary(HEAD, "completed", edited="10:06", findings=False), receipt(HEAD, "10:05")]
@@ -165,7 +166,7 @@ class ReviewStatus(unittest.TestCase):
 
     def test_request_for_an_older_head(self):
         old = [request(OLD, "10:00"), trigger("10:01"), summary(OLD, "running", edited="10:02")]
-        self.check(12, "stalled", "10:30", old)
+        self.check(14, "undispatched", "10:30", old)
         reviewed = [review(CODEX, OLD, "10:05")]
         self.check(11, f"stale {OLD}", "10:30", old, reviewed)
         self.check(10, "pending", "10:30", [*old, trigger("10:29")], reviewed)
@@ -179,6 +180,9 @@ class ReviewStatus(unittest.TestCase):
     def test_automatic_review_without_a_trigger(self):
         self.check(10, "pending", "10:02", [summary(HEAD, "running")])
         self.check(12, "stalled", "10:21", [summary(HEAD, "running")])
+        pushed = [trigger("09:00"), summary(HEAD, "running", "09:01", "12:01")]
+        self.check(10, "pending", "12:02", pushed, [review(CODEX, OLD, "09:05")])
+        self.check(12, "stalled", "12:21", pushed, [review(CODEX, OLD, "09:05")])
 
     def test_new_request_for_the_same_head_restarts_the_wait(self):
         again = [*self.asked, summary(HEAD, "running"), request(HEAD, "10:25")]

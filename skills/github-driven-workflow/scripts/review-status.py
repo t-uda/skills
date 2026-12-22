@@ -68,7 +68,7 @@ def formal_reviews(reviews, bot):
     return [
         (when(r["submitted_at"]), r["commit_id"], r["html_url"])
         for r in reviews
-        if login(r) == bot and r["state"] != "PENDING" and r["body"] and not UNABLE.search(r["body"])
+        if login(r) == bot and r["state"] != "PENDING" and r["commit_id"] and r["body"] and not UNABLE.search(r["body"])
     ]
 
 
@@ -163,7 +163,7 @@ def classify_codex(head, comments, reviews, reactions, args, now):
     if refusals and not running and not any(not dispatched or s >= dispatched for s in signals):
         return "refused", refusals[-1]["html_url"], None, "the route did not accept the triggering account"
 
-    if dispatched is None and run:
+    if run and not bound and (dispatched is None or edited > dispatched):
         dispatched, bound = edited, True
     if other and not run and not bound and (dispatched is None or other[0] >= dispatched):
         return "stale", None, other[1], "terminal evidence for another commit"
@@ -171,7 +171,8 @@ def classify_codex(head, comments, reviews, reactions, args, now):
         dispatched is None or edited >= dispatched
     ):
         return "stale", None, summary[1]["commit_sha"], "completed summary for another commit"
-    if dispatched is None:
+    other_run = summary and not run and not bound and dispatched and edited >= dispatched
+    if dispatched is None or other_run:
         return "undispatched", None, None, "no dispatch found for the head"
     if run.get("status") == "failed" and edited >= dispatched:
         if now - edited >= timedelta(minutes=args.failed_grace):
