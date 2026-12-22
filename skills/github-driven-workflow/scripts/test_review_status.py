@@ -224,6 +224,7 @@ class ReviewStatus(unittest.TestCase):
         self.check(15, out, "10:03", direct)
         self.check(15, out, "10:03", [request(OLD, "08:58"), trigger("08:59"), *direct])
         self.check(15, out, "10:03", [summary(HEAD, "failed", findings=True), answer])
+        self.check(15, out, "10:04", [summary(HEAD, "failed", edited="10:03", findings=True), answer])
         earlier = [request(OLD, "09:00"), trigger("09:01"), limit("09:02")]
         self.check(10, "pending", "10:02", [*earlier, summary(HEAD, "failed", "10:01")])
         self.check(12, "stalled", "10:06", [*earlier, summary(HEAD, "failed", "10:01")])

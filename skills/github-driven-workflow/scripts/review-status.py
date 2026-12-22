@@ -205,13 +205,16 @@ def classify_codex(pull, comments, reviews, reactions, args, now):
     if unserved and not running and not (run and edited >= unserved):
         return unserved_request(unserved, pull, args, now)
 
+    since = dispatched
     if run and not bound and (dispatched is None or edited > dispatched):
         dispatched, bound = edited, True
+        # The run started before this edit, so its answer can come slightly earlier.
+        since = edited - timedelta(minutes=1) if run.get("status") == "failed" else edited
     # The answers name no commit; without a dispatch they may belong to an earlier head.
     elsewhere = summary and not run and not bound and (dispatched is None or edited >= dispatched)
     requested = any(REQUEST.match(c["body"] or "") for c in comments)
     if not elsewhere and (dispatched or not requested):
-        answer = codex_answer(comments, dispatched, edited if running else None)
+        answer = codex_answer(comments, since, edited if running else None)
         if answer:
             return answer
 
