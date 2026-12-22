@@ -157,7 +157,7 @@ Then read the results:
 ```sh
 # Workflow runs on the head; read these before the rollup
 gh api --paginate "repos/<owner>/<repo>/actions/runs?head_sha=<headRefOid>" \
-  --jq '.workflow_runs[] | {name, path, event, status, conclusion, run_started_at}'
+  --jq '.workflow_runs[] | {id, name, path, event, status, conclusion, run_started_at}'
 
 # Check runs and commit statuses
 gh pr view <N> --json statusCheckRollup --jq '.statusCheckRollup | map(
@@ -166,7 +166,7 @@ gh pr view <N> --json statusCheckRollup --jq '.statusCheckRollup | map(
   else {name: .context, state} end)'
 ```
 
-Judge GitHub Actions by workflow run: for each workflow and event, only the most recently started run on the head counts, and it covers all its jobs. Judge every rollup entry without a `workflowName` separately.
+Judge GitHub Actions by workflow run: for each workflow and event, the most recently started run on the head counts, and it covers all its jobs. An older failed run also counts, unless every job that failed in it ran and passed, not skipped, in the newest run (`gh api --paginate repos/<owner>/<repo>/actions/runs/<id>/jobs --jq '.jobs[] | {name, conclusion}'`). Judge every rollup entry without a `workflowName` separately.
 
 | Result | Passed | Pending | Failed |
 |---|---|---|---|
