@@ -178,7 +178,7 @@ def classify_codex(pull, comments, reviews, reactions, args, now):
     if unserved and not running and not (run and edited >= unserved):
         return unserved_request(unserved, pull, args, now)
 
-    other_head = summary and not run and not bound
+    other_head = summary and not run and not bound and (dispatched is None or edited >= dispatched)
     other_request = not run and not bound and any(REQUEST.match(c["body"] or "") for c in comments)
     answers = [
         c

@@ -220,6 +220,8 @@ class ReviewStatus(unittest.TestCase):
         self.check(10, "pending", "10:32", [*self.asked, answer, request(HEAD, "10:30"), trigger("10:31")])
         self.check(14, "undispatched", "10:32", [request(OLD, "09:00"), trigger("09:01"), limit("09:02")])
         self.check(14, "undispatched", "10:32", [summary(OLD, "failed", "09:00", findings=True), limit("09:01")])
+        direct = [summary(OLD, "completed", "09:00", findings=False), trigger("10:01"), answer]
+        self.check(15, out, "10:03", direct)
         self.check(0, f"evidence {URL}issuecomment-10:35 {HEAD}", "10:36", [*self.asked, answer, receipt(HEAD, "10:35")])
 
     def test_reported_error_stalls_at_once(self):
