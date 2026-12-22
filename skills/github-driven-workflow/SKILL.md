@@ -139,20 +139,57 @@ Run all checks before merging.
 **PR state**
 
 ```sh
-gh pr view <N> --json state,isDraft \
-  --jq '{open: (.state == "OPEN"), notDraft: (.isDraft == false)}'
+gh pr view <N> --json state,isDraft,baseRefName,headRefOid \
+  --jq '{open: (.state == "OPEN"), notDraft: (.isDraft == false), baseRefName, headRefOid}'
 ```
 
-Both must be `true`.
+`open` and `notDraft` must be `true`.
 
 **CI checks**
 
+Decide from configuration, not from the results, which checks this PR should have:
+
 ```sh
-gh pr view <N> --json statusCheckRollup \
-  --jq '.statusCheckRollup | map({name, state})'
+# Rules of the base branch, then classic protection
+gh api --paginate repos/<owner>/<repo>/rules/branches/<base> --jq '.[]
+  | if .type == "required_status_checks" then .parameters.required_status_checks[].context
+    elif .type == "workflows" then "workflow: " + .parameters.workflows[].path
+    else empty end'
+gh api repos/<owner>/<repo>/branches/<base> \
+  --jq '.protection.required_status_checks.contexts // [] | .[]'
+
+# Workflows that may run for this PR; read each match's triggers and filters (exit 1 means no match)
+git fetch origin <base> <default> pull/<N>/head
+git grep -nE 'pull_request|push' <headRefOid> origin/<base> origin/<default> -- ':/.github/workflows'
 ```
 
-Empty array ⇒ pass. Any non-`SUCCESS` state, or command error ⇒ stop.
+Expected are every required check or workflow and every workflow that the latest push to this PR triggers. `pull_request` filters match the base branch; `push` filters match the head branch, in same-repository PRs only; `pull_request_target` is read from the default branch's copy of the workflow. A workflow whose `types` exclude `synchronize` is expected only if the PR has had no push since the event it runs on. A 403 saying that the repository's plan lacks the feature means that no such rule is enforced: treat it as an empty result.
+
+Then read the results:
+
+```sh
+# Workflow runs on the head; read these before the rollup
+gh api --paginate "repos/<owner>/<repo>/actions/runs?head_sha=<headRefOid>" \
+  --jq '.workflow_runs[] | {id, name, path, event, status, conclusion, run_started_at, prs: [.pull_requests[].number]}'
+
+# Check runs and commit statuses
+gh pr view <N> --json statusCheckRollup --jq '.statusCheckRollup | map(
+  if .__typename == "CheckRun"
+  then {name, workflowName, status, conclusion}
+  else {name: .context, state} end)'
+```
+
+Judge GitHub Actions by workflow run. Ignore a run whose `prs` lists only other PRs. For each workflow and event, the most recently started run on the head counts, and it covers all its jobs. An older failed run also counts, unless every job that failed in it ran and passed, not skipped, in the newest run (`gh api --paginate repos/<owner>/<repo>/actions/runs/<id>/jobs --jq '.jobs[] | {name, conclusion}'`). Judge every rollup entry without a `workflowName` separately.
+
+| Result | Passed | Pending | Failed |
+|---|---|---|---|
+| Workflow run or `CheckRun` | `status` is completed and `conclusion` is success, neutral or skipped | `status` is not completed | any other `conclusion` |
+| `StatusContext` | `state` is `SUCCESS` | `state` is `PENDING` or `EXPECTED` | any other `state` |
+
+- Any result judged failed, or any other command error ⇒ stop.
+- Any result judged pending ⇒ pending, stop.
+- A required check with no rollup entry, or an expected workflow with no run for one of its triggering events ⇒ pending, stop with "CI not reported" and name it. An empty rollup is this case whenever CI is expected.
+- Otherwise ⇒ pass. An empty rollup passes only when nothing is expected.
 
 **Labels**
 
@@ -255,7 +292,7 @@ Stop conditions:
 - **Review missing** — no qualifying evidence covers the relevant final change and no authorized bypass is recorded. Request review per §7; a pending trigger request or a review in progress is a wait, not a stop.
 - **Blocking feedback unresolved** — fix, verify and record its disposition, then obtain review of the changed content as §7 requires.
 - **Actual required decision outstanding** — a decision reserved by the governing context is unmet. This is the only owner-wait case; pause the dependent action and continue independent work.
-- CI not `SUCCESS`, pending, or command errored.
+- CI failed, pending, or expected but not reported (§8), or a CI command errored.
 - Unresolved review thread count nonzero or query errored.
 - PR body has unchecked task boxes.
 - PR has a blocking label.
