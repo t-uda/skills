@@ -193,6 +193,8 @@ class ReviewStatus(unittest.TestCase):
         self.check(10, "pending", "10:10", started)
         self.check(12, "stalled", "10:30", started)
         self.check(12, "stalled", "10:07", [request(HEAD, "10:00"), summary(HEAD, "failed", "10:01")])
+        earlier = [summary(HEAD, "running", "10:00"), request(HEAD, "10:01")]
+        self.check(10, "pending", "10:02", earlier, pull={"labels": []})
 
     def test_new_request_for_the_same_head_restarts_the_wait(self):
         again = [*self.asked, summary(HEAD, "running"), request(HEAD, "10:25")]
@@ -216,6 +218,7 @@ class ReviewStatus(unittest.TestCase):
         self.check(15, out, "10:05", [*self.asked, failed, answer, refusal("10:04")])
         self.check(10, "pending", "10:32", [*self.asked, answer, request(HEAD, "10:30")])
         self.check(10, "pending", "10:32", [*self.asked, answer, request(HEAD, "10:30"), trigger("10:31")])
+        self.check(14, "undispatched", "10:32", [request(OLD, "09:00"), trigger("09:01"), limit("09:02")])
         self.check(14, "undispatched", "10:32", [summary(OLD, "failed", "09:00", findings=True), limit("09:01")])
         self.check(0, f"evidence {URL}issuecomment-10:35 {HEAD}", "10:36", [*self.asked, answer, receipt(HEAD, "10:35")])
 

@@ -10,7 +10,7 @@ scripts/review-status.py <OWNER>/<REPO> <PR> <codex|copilot> [--since <dispatch-
 |---|---|---|
 | `evidence <url> <sha>` | 0 | Terminal evidence for the current head. Continue with §8. |
 | `pending` | 10 | Trigger request not served yet, or review in progress. Keep waiting. |
-| `undispatched` | 14 | No dispatch for the head, or its trigger request is not being served; stderr says which. Request the review, mark the PR ready, add the label, or escalate an unserved request (§7). Pass `--since` if the review was dispatched in another way. |
+| `undispatched` | 14 | No dispatch for the head, or its trigger request is not being served; stderr says which. Request the review, mark the PR ready or add the label and file the request again, or escalate an unserved request (§7). Pass `--since` if the review was dispatched in another way. |
 | `stale <sha>` | 11 | Evidence only for another commit. Unless it still covers the final change (§8), request review of the current head. |
 | `stalled` | 12 | The route reported an error, a `failed` run stayed unchanged past its grace period, or no terminal evidence came within the deadline. Follow the stall rule in §7; the probe does not count stalls. |
 | `refused <url>` | 13 | The route does not serve the account that triggered it. Use *Trigger identity* in §7. |
@@ -27,7 +27,7 @@ The loop prints only the final state on stdout. An error ends it with status 1; 
 
 ## Dispatch time
 
-For Codex, the dispatch is the newest `@codex … review` comment. If the newest `Review requested: codex @ <sha>` names the current head, only a trigger after it counts. Without a request for the current head, a later edit of the summary for that head counts as its dispatch, which covers automatic reviews; until the summary appears, some 10–20 s after the PR is opened or marked ready, the probe reports `undispatched`. Pass `--since` when the review was dispatched in another way, and always for Copilot. The time needs a zone, for example `2026-01-31T09:00:00Z`.
+For Codex, the dispatch is the newest `@codex … review` comment. If the newest `Review requested: codex @ <sha>` names the current head, only a trigger after it counts. Without a request for the current head, a later edit of the summary for that head counts as its dispatch, which covers automatic reviews; until the summary appears, usually 10–20 s and once 82 s after the PR is opened or marked ready, the probe reports `undispatched`. Pass `--since` when the review was dispatched in another way, and always for Copilot. The time needs a zone, for example `2026-01-31T09:00:00Z`.
 
 ## Deadlines
 
@@ -42,9 +42,9 @@ These defaults rest on PRs in five repositories, measured on 2026-12-22 for the 
 | Interval | Sample | Median | 99th percentile | Longest |
 |---|---|---|---|---|
 | Codex trigger to result | 317 | 1.5 min | 3.5 min | 7.4 min |
-| Servable trigger request (PR ready and labelled) to trigger, relay polling every 3 min, first hour of operation excluded | 294 | 1.4 min | 3.1 min | 3.2 min |
+| Trigger request on a ready, labelled PR to trigger, relay polling every 3 min, first hour of operation excluded | 277 | 1.5 min | 3.1 min | 3.2 min |
 
-In the same period the Codex usage limit was reached on 7 PRs and Codex reported an error on 1. No review stalled in silence, only one head was requested again after its trigger, and no Copilot review was run, so the rules for these cases and the Copilot deadline are untested.
+In the same period the Codex usage limit was reached on 7 PRs and Codex reported an error on 1. No review stalled in silence, only one trigger request was repeated for the same head, and no Copilot review was run, so the rules for these cases and the Copilot deadline are untested.
 
 ## Codex signals
 
@@ -52,7 +52,7 @@ The format of these comments is not documented and can change. An unknown format
 
 | Signal | Shape | Terminal |
 |---|---|---|
-| Summary comment | Starts with `<!-- codex-pull-request-review-summary -->`; one per PR, edited in place. Its `codex-review-state:v1` JSON holds `commit_sha`, `status` (`running`, `failed`, `completed`) and `has_any_findings`, which is also `true` on failed runs. | No. `completed` returns to `running` on a new trigger. |
+| Summary comment | Starts with `<!-- codex-pull-request-review-summary -->`; one per PR, edited in place. Its `codex-review-state:v1` JSON holds `commit_sha`, `status` (`running`, `failed`, `completed`) and `has_any_findings`, which is also `true` on failed runs. | No. `failed` turned into `running` and `completed` in a November 2026 sample (#203), hence the grace period. `completed` returns to `running` on a new trigger. |
 | Formal review | Findings; by `chatgpt-codex-connector[bot]`, with `commit_id` | Yes, for that commit; it wins over a receipt for the same commit |
 | Receipt comment | No findings after a manual trigger; `**Reviewed commit:** <sha>`, abbreviated | Yes, for that commit |
 | 👍 on the PR | No findings; names no commit. The only result of an automatic review without findings | Only with a summary that was `completed` without findings before it, for the summary's commit |

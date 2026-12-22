@@ -174,11 +174,12 @@ def classify_codex(pull, comments, reviews, reactions, args, now):
     dispatched, bound, unserved = codex_dispatch(head, comments, args)
     edited = when(summary[0]["updated_at"]) if summary else None
     run = summary[1] if summary and summary[1].get("commit_sha") == head else {}
-    if unserved and not (run and edited >= unserved):
+    running = run.get("status") == "running" and now - edited < timedelta(minutes=args.stall_after)
+    if unserved and not running and not (run and edited >= unserved):
         return unserved_request(unserved, pull, args, now)
 
-    running = run.get("status") == "running" and now - edited < timedelta(minutes=args.stall_after)
     other_head = summary and not run and not bound
+    other_request = not run and not bound and any(REQUEST.match(c["body"] or "") for c in comments)
     answers = [
         c
         for c in comments
@@ -186,6 +187,9 @@ def classify_codex(pull, comments, reviews, reactions, args, now):
     ]
     if not (running and answers and edited > when(answers[-1]["created_at"])):
         for c in reversed(answers):
+            # These answers name no commit; without a run, a request for another head shows whose they are.
+            if other_request and (LIMIT.search(c["body"] or "") or BROKEN.search(c["body"] or "")):
+                return "undispatched", None, None, "no dispatch found for the head"
             if LIMIT.search(c["body"] or ""):
                 return "unavailable", c["html_url"], None, "the usage limit of the route is reached"
             if BROKEN.search(c["body"] or ""):

@@ -78,8 +78,8 @@ Some routes act only on a trigger from a specific account, such as a reviewer bo
 
 When the acting account is not accepted, file a trigger request instead:
 
-- Post the PR comment `Review requested: <route> @ <head-sha>` with the full 40-character head SHA, as the first line of a comment of its own.
 - Make sure the PR is ready for review, not a draft, and has the label `review-requested`, creating the label in the repository first if it does not exist. The label stays while the PR is open; do not remove it. A request on a draft or unlabelled PR is not served.
+- Then post the PR comment `Review requested: <route> @ <head-sha>` with the full 40-character head SHA, as the first line of a comment of its own. If the PR becomes ready or labelled only later, file the request again.
 - The trigger actor is whichever account and runner the project configures (see the `review-trigger-relay` skill). It posts the accepted trigger for the requested head; the request is served once that trigger comment follows it.
 - After every push that changes reviewed content, file a new request for the new head. A push starts no review by itself.
 
@@ -89,7 +89,7 @@ A filed request is a wait state, not a blocker. Continue all work that does not 
 
 #### Asynchronous reviews
 
-A review is *dispatched* once the trigger is posted or an automatic review starts, not when a trigger request is filed. Codex starts an automatic review only when an account it accepts opens a PR as ready or marks a draft ready; allow it a minute to appear before requesting one. From dispatch on, a review is *in progress* until it yields terminal evidence, is refused or stalls. Do not request a review of a head that already has one in progress.
+A review is *dispatched* once the trigger is posted or an automatic review starts, not when a trigger request is filed. Codex starts an automatic review only when an account it accepts opens a PR as ready or marks a draft ready; allow it two minutes to appear before requesting one. From dispatch on, a review is *in progress* until it yields terminal evidence, is refused, is unavailable or stalls. Do not request a review of a head that already has one in progress.
 
 - **Progress** — status tables, badges, reactions on their own, and labels such as `running` or `failed`, which a reviewer may edit in place — is neither evidence nor failure, and by itself never justifies a new request.
 - **Terminal evidence** is acceptable evidence (below) that names, or is bound to, the current head SHA. Evidence for another SHA is stale.
