@@ -91,7 +91,9 @@ A review is *dispatched* once the trigger is posted, not when a trigger request 
 - **Progress** — status tables, badges, reactions, and labels such as `running` or `failed`, which a reviewer may edit in place — is neither evidence nor failure. It never justifies a new request.
 - **Terminal evidence** is acceptable evidence (below) that names, or is bound to, the current head SHA. Evidence for another SHA is stale.
 - **Refused** — the route answers that it does not serve the acting account. No review was dispatched; use *Trigger identity*.
-- **Stalled** — no terminal evidence for the current head within the deadline after dispatch. The project states the deadline for each route; without one, use 20 minutes.
+- **Stalled** — no terminal evidence for the current head within the deadline after dispatch. The project states the deadline for each route; without one, the default of the probe below applies.
+
+For Codex and Copilot, read the state with `scripts/review-status.py <OWNER>/<REPO> <PR> <codex|copilot>` instead of interpreting comments. [references/review-status.md](references/review-status.md) lists its results, deadlines and the signals behind them. The probe establishes only that terminal evidence exists; §8 still requires reading it.
 
 On the first stall, request the review once more through the same route, within its rate limits; for a trigger actor, file a new trigger request for the same head. On the second stall for that head, switch to another route the reviewer policy permits, such as a Codex CLI review posted as a review artifact; if there is none, escalate to the owner.
 
