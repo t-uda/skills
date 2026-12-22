@@ -134,39 +134,46 @@ Both must be `true`.
 
 **CI checks**
 
-Decide from configuration, not from the rollup, which checks this PR should have:
+Decide from configuration, not from the results, which checks this PR should have:
 
 ```sh
-# Required checks of the base branch: rulesets, then classic protection
-gh api --paginate repos/<owner>/<repo>/rules/branches/<base> \
-  --jq '.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context'
+# Rules of the base branch, then classic protection
+gh api --paginate repos/<owner>/<repo>/rules/branches/<base> --jq '.[]
+  | if .type == "required_status_checks" then .parameters.required_status_checks[].context
+    elif .type == "workflows" then "workflow: " + .parameters.workflows[].path
+    else empty end'
 gh api repos/<owner>/<repo>/branches/<base> \
   --jq '.protection.required_status_checks.contexts // [] | .[]'
 
 # Workflows that may run for this PR; read each match's triggers and filters (exit 1 means no match)
-git grep -nE 'pull_request|push' <headRefOid> -- .github/workflows
+git fetch origin pull/<N>/head
+git grep -nE 'pull_request|push' <headRefOid> -- ':/.github/workflows'
 ```
 
-Expected are every required check and every workflow whose `pull_request`, `pull_request_target` or `push` trigger matches this PR after its branch, path and type filters. A 403 saying that the repository's plan lacks the feature means that no such rule exists.
+Expected are every required check or workflow and every workflow that the latest push to this PR triggers. `pull_request` filters match the base branch; `push` filters match the head branch, in same-repository PRs only; `pull_request_target` is read from the default branch's copy of the workflow. A workflow whose `types` exclude `synchronize` is expected only if the PR has had no push since the event it runs on. A 403 saying that the repository's plan lacks the feature means that no such rule is enforced: treat it as an empty result.
 
 Then read the results:
 
 ```sh
 gh pr view <N> --json statusCheckRollup --jq '.statusCheckRollup | map(
   if .__typename == "CheckRun"
-  then {name, workflowName, status, conclusion, startedAt}
+  then {name, workflowName, status, conclusion, startedAt, detailsUrl}
   else {name: .context, state, startedAt} end)'
-```
 
-When a check appears more than once, use the most recently started entry.
+# Workflow runs on the head; the run id also appears in detailsUrl
+gh api --paginate "repos/<owner>/<repo>/actions/runs?head_sha=<headRefOid>" \
+  --jq '.workflow_runs[] | {id, name, path, event, status, conclusion}'
+```
 
 | Entry | Passed | Pending | Failed |
 |---|---|---|---|
 | `CheckRun` | `status` is `COMPLETED` and `conclusion` is `SUCCESS`, `NEUTRAL` or `SKIPPED` | `status` is not `COMPLETED` | any other `conclusion` |
 | `StatusContext` | `state` is `SUCCESS` | `state` is `PENDING` or `EXPECTED` | any other `state` |
 
-- Any failed entry or command error ⇒ stop.
-- Any pending entry ⇒ pending, stop.
+Entries repeat one check only if name, workflow and the run's event all match. Of repeats, judge only the most recently started; one that has not started counts as the most recent. Judge every other entry separately.
+
+- Any failed entry, or any other command error ⇒ stop.
+- Any pending entry, or an unfinished run of an expected workflow ⇒ pending, stop.
 - An expected check or workflow with no entry ⇒ pending, stop with "CI not reported" and name it. An empty rollup is this case whenever CI is expected.
 - Otherwise ⇒ pass. An empty rollup passes only when nothing is expected.
 
