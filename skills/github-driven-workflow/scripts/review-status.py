@@ -6,10 +6,11 @@ Usage: review-status.py <OWNER>/<REPO> <PR> <codex|copilot> [--since TIME]
 Prints one line on stdout and the reason on stderr:
   evidence <url> <sha>  terminal evidence for the current head      exit 0
   pending               awaiting a trigger or a result              exit 10
-  undispatched          no dispatch found for the current head      exit 14
+  undispatched          no dispatch, or a request not being served  exit 14
   stale <sha>           evidence only for another commit            exit 11
   stalled               no terminal evidence within the deadline    exit 12
   refused <url>         the route does not serve the account        exit 13
+  unavailable <url>     the route's usage limit is reached          exit 15
 Errors exit 1, usage errors 2. Read-only; needs an authenticated `gh`.
 See references/review-status.md.
 """
@@ -22,7 +23,7 @@ import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
 
-EXIT = {"evidence": 0, "pending": 10, "stale": 11, "stalled": 12, "refused": 13, "undispatched": 14}
+EXIT = {"evidence": 0, "pending": 10, "stale": 11, "stalled": 12, "refused": 13, "undispatched": 14, "unavailable": 15}
 
 CODEX = "chatgpt-codex-connector[bot]"
 COPILOT = "copilot-pull-request-reviewer[bot]"
@@ -30,9 +31,13 @@ SUMMARY = "<!-- codex-pull-request-review-summary -->"
 STATE = re.compile(r"<!-- codex-review-state:v1 (\{.*?\}) -->")
 RECEIPT = re.compile(r"^\*\*Reviewed commit:\*\* `([0-9a-f]{7,40})`", re.M)
 REFUSAL = re.compile(r"To use Codex here, .*connect to github", re.I)
+LIMIT = re.compile(r"reached your Codex usage limits", re.I)
+BROKEN = re.compile(r"^Codex Review: Something went wrong", re.I)
 TRIGGER = re.compile(r"@codex\b(?!.*\bsecurity\b).*\breview\b", re.I)
 UNABLE = re.compile(r"unable to review this pull request", re.I)
 REQUEST = re.compile(r"Review requested: codex @ ([0-9a-f]{40})\b")
+REQUEST_LABEL = "review-requested"
+STALL_MINUTES = {"codex": 10.0, "copilot": 20.0}
 
 
 def when(text):
@@ -110,8 +115,11 @@ def codex_summary(comments):
     return None
 
 
-def codex_evidence(comments, reviews, reactions, summary):
+def codex_evidence(head, comments, reviews, reactions, summary):
     found = formal_reviews(reviews, CODEX)
+    # One run can post a review with findings and then a receipt without any: the review wins.
+    if any(e[1] == head for e in found):
+        return found
     for comment in comments:
         body = comment["body"] or ""
         receipt = RECEIPT.search(body)
@@ -144,9 +152,21 @@ def codex_dispatch(head, comments, args):
     return newest, True, None
 
 
-def classify_codex(head, comments, reviews, reactions, args, now):
+def unserved_request(filed, pull, args, now):
+    """The trigger actor serves only ready, labelled PRs."""
+    if pull.get("draft"):
+        return "undispatched", None, None, "the PR is a draft, so its trigger request is not served"
+    if REQUEST_LABEL not in [label["name"] for label in pull.get("labels") or []]:
+        return "undispatched", None, None, f"no label {REQUEST_LABEL}, so the trigger request is not served"
+    if now - filed >= timedelta(minutes=args.request_wait):
+        return "undispatched", None, None, f"trigger request not served {args.request_wait:g} min after {filed}"
+    return "pending", None, None, "trigger request filed, not served yet"
+
+
+def classify_codex(pull, comments, reviews, reactions, args, now):
+    head = pull["head"]["sha"]
     summary = codex_summary(comments)
-    found = codex_evidence(comments, reviews, reactions, summary)
+    found = codex_evidence(head, comments, reviews, reactions, summary)
     current, other = newest_evidence(found, head)
     if current:
         return "evidence", current[2], head, "terminal evidence for the head"
@@ -155,9 +175,21 @@ def classify_codex(head, comments, reviews, reactions, args, now):
     edited = when(summary[0]["updated_at"]) if summary else None
     run = summary[1] if summary and summary[1].get("commit_sha") == head else {}
     if unserved and not (run and edited >= unserved):
-        return "pending", None, None, "trigger request filed, not served yet"
+        return unserved_request(unserved, pull, args, now)
 
     running = run.get("status") == "running" and now - edited < timedelta(minutes=args.stall_after)
+    other_head = summary and not run and not bound
+    answers = [
+        c
+        for c in comments
+        if login(c) == CODEX and not other_head and when(c["created_at"]) >= (dispatched or when(c["created_at"]))
+    ]
+    if not (running and answers and edited > when(answers[-1]["created_at"])):
+        for c in reversed(answers):
+            if LIMIT.search(c["body"] or ""):
+                return "unavailable", c["html_url"], None, "the usage limit of the route is reached"
+            if BROKEN.search(c["body"] or ""):
+                return "stalled", None, None, f"the route reported an error: {c['html_url']}"
     refusals = [c for c in comments if login(c) == CODEX and REFUSAL.search(c["body"] or "")]
     refusals = [c for c in refusals if not dispatched or when(c["created_at"]) >= dispatched]
     signals = [e[0] for e in found] + ([edited] if edited else [])
@@ -187,10 +219,14 @@ def parse(argv):
     parser.add_argument("pr", type=int)
     parser.add_argument("kind", choices=("codex", "copilot"))
     parser.add_argument("--since", type=when, help="time of the dispatch for the current head (ISO 8601)")
-    parser.add_argument("--stall-after", type=float, metavar="MIN", default=os.environ.get("REVIEW_STALL_MINUTES", "20"))
+    parser.add_argument("--stall-after", type=float, metavar="MIN", default=os.environ.get("REVIEW_STALL_MINUTES"))
     parser.add_argument("--failed-grace", type=float, metavar="MIN", default=os.environ.get("REVIEW_FAILED_GRACE_MINUTES", "5"))
+    parser.add_argument("--request-wait", type=float, metavar="MIN", default=os.environ.get("REVIEW_REQUEST_WAIT_MINUTES", "10"))
     parser.add_argument("--now", type=when, default=None, help=argparse.SUPPRESS)
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.stall_after is None:
+        args.stall_after = STALL_MINUTES[args.kind]
+    return args
 
 
 def main(argv=None):
@@ -198,14 +234,14 @@ def main(argv=None):
     now = args.now or datetime.now(timezone.utc)
     base = f"repos/{args.repo}"
     try:
-        head = gh(f"{base}/pulls/{args.pr}")["head"]["sha"]
+        pull = gh(f"{base}/pulls/{args.pr}")
         reviews = gh_list(f"{base}/pulls/{args.pr}/reviews")
         if args.kind == "copilot":
-            result = classify_copilot(head, reviews, args, now)
+            result = classify_copilot(pull["head"]["sha"], reviews, args, now)
         else:
             comments = gh_list(f"{base}/issues/{args.pr}/comments")
             reactions = gh_list(f"{base}/issues/{args.pr}/reactions")
-            result = classify_codex(head, comments, reviews, reactions, args, now)
+            result = classify_codex(pull, comments, reviews, reactions, args, now)
     except (RuntimeError, OSError, ValueError, KeyError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1

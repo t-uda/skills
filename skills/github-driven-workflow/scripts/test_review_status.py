@@ -60,6 +60,10 @@ def refusal(clock):
     return comment(CODEX, clock, f"To use Codex here, [create a Codex account and connect to github]({link}).")
 
 
+def limit(clock):
+    return comment(CODEX, clock, "You have reached your Codex usage limits for code reviews. You can see your limits in")
+
+
 def request(sha, clock):
     return comment("agent", clock, f"Review requested: codex @ {sha}\n\n---\nfooter")
 
@@ -92,9 +96,9 @@ class ReviewStatus(unittest.TestCase):
         fake.write_text(FAKE_GH)
         fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
 
-    def check(self, code, out, now, comments=(), reviews=(), reactions=(), kind="codex", extra=(), env=None, drop=()):
+    def check(self, code, out, now, comments=(), reviews=(), reactions=(), kind="codex", extra=(), env=None, drop=(), pull=None):
         data = {
-            "repos/o/r/pulls/1": {"head": {"sha": HEAD}},
+            "repos/o/r/pulls/1": {"head": {"sha": HEAD}, "draft": False, "labels": [{"name": "review-requested"}], **(pull or {})},
             "repos/o/r/pulls/1/reviews": list(reviews),
             "repos/o/r/issues/1/comments": list(comments),
             "repos/o/r/issues/1/reactions": list(reactions),
@@ -154,9 +158,9 @@ class ReviewStatus(unittest.TestCase):
 
     def test_running_past_the_deadline_stalls(self):
         running = [*self.asked, summary(HEAD, "running")]
-        self.check(10, "pending", "10:20", running)
-        self.check(12, "stalled", "10:21", running)
-        self.check(10, "pending", "10:21", running, extra=["--stall-after", "30"])
+        self.check(10, "pending", "10:10", running)
+        self.check(12, "stalled", "10:11", running)
+        self.check(10, "pending", "10:11", running, extra=["--stall-after", "30"])
 
     def test_newest_trigger_restarts_the_wait(self):
         again = [*self.asked, trigger("10:25"), summary(HEAD, "running", edited="10:26")]
@@ -186,15 +190,44 @@ class ReviewStatus(unittest.TestCase):
 
     def test_automatic_review_after_an_unserved_request(self):
         started = [request(HEAD, "10:00"), summary(HEAD, "running", "10:01")]
-        self.check(10, "pending", "10:20", started)
+        self.check(10, "pending", "10:10", started)
         self.check(12, "stalled", "10:30", started)
         self.check(12, "stalled", "10:07", [request(HEAD, "10:00"), summary(HEAD, "failed", "10:01")])
 
     def test_new_request_for_the_same_head_restarts_the_wait(self):
         again = [*self.asked, summary(HEAD, "running"), request(HEAD, "10:25")]
-        self.check(10, "pending", "10:50", again)
-        self.check(10, "pending", "10:50", [*again, trigger("10:40")])
-        self.check(12, "stalled", "11:00", [*again, trigger("10:40")])
+        self.check(10, "pending", "10:34", again)
+        self.check(10, "pending", "10:49", [*again, trigger("10:40")])
+        self.check(12, "stalled", "10:50", [*again, trigger("10:40")])
+
+    def test_request_that_is_not_served(self):
+        filed = [request(HEAD, "10:00")]
+        self.check(10, "pending", "10:02", filed)
+        self.check(14, "undispatched", "10:02", filed, pull={"draft": True})
+        self.check(14, "undispatched", "10:02", filed, pull={"labels": []})
+        self.check(14, "undispatched", "10:10", filed)
+        self.check(10, "pending", "10:10", filed, extra=["--request-wait", "15"])
+
+    def test_usage_limit(self):
+        failed, answer = summary(HEAD, "failed", findings=True), limit("10:02")
+        out = f"unavailable {URL}issuecomment-10:02"
+        self.check(15, out, "10:03", [*self.asked, failed, answer])
+        self.check(15, out, "10:03", [*self.asked, answer])
+        self.check(15, out, "10:05", [*self.asked, failed, answer, refusal("10:04")])
+        self.check(10, "pending", "10:32", [*self.asked, answer, request(HEAD, "10:30")])
+        self.check(10, "pending", "10:32", [*self.asked, answer, request(HEAD, "10:30"), trigger("10:31")])
+        self.check(14, "undispatched", "10:32", [summary(OLD, "failed", "09:00", findings=True), limit("09:01")])
+        self.check(0, f"evidence {URL}issuecomment-10:35 {HEAD}", "10:36", [*self.asked, answer, receipt(HEAD, "10:35")])
+
+    def test_reported_error_stalls_at_once(self):
+        broken = comment(CODEX, "10:03", "Codex Review: Something went wrong. Try again later by commenting “@codex review”.")
+        self.check(12, "stalled", "10:04", [*self.asked, broken])
+        self.check(12, "stalled", "10:04", [*self.asked, summary(HEAD, "running"), broken])
+        self.check(10, "pending", "10:06", [*self.asked, broken, trigger("10:05")])
+
+    def test_review_with_findings_wins_over_a_receipt_of_the_same_run(self):
+        both = [*self.asked, receipt(HEAD, "10:05")]
+        self.check(0, f"evidence {URL}pullrequestreview-10:04 {HEAD}", "10:06", both, [review(CODEX, HEAD, "10:04")])
 
     def test_refusal(self):
         self.check(13, f"refused {URL}issuecomment-10:00", "10:01", [refusal("10:00")])

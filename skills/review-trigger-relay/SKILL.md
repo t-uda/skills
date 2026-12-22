@@ -31,7 +31,7 @@ The label marks a PR as using the relay and stays while the PR is open; the acto
 
 For each PR:
 
-1. Take the newest comment matching `Review requested: <route> @ <sha>`. If the fetched comments contain none: when they contain a `trigger` comment by the trigger account, the newest request precedes it and is served, so skip; otherwise page backwards through that PR's comments (`before: startCursor`) until one is found or the history is exhausted. None at all → skip.
+1. Take the newest comment whose first line is `Review requested: <route> @ <sha>`; ignore a request quoted elsewhere in a comment. If the fetched comments contain none: when they contain a `trigger` comment by the trigger account, the newest request precedes it and is served, so skip; otherwise page backwards through that PR's comments (`before: startCursor`) until one is found or the history is exhausted. None at all → skip.
 2. `<sha>` ≠ `headRefOid` → skip (the implementer files a new request for the new head).
 3. A review by a `reviewer_logins` account on commit `<sha>` exists, or the trigger account posted `trigger` after the request comment → served; skip.
 4. Otherwise post `trigger` as a PR comment.
