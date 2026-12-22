@@ -131,16 +131,17 @@ def codex_evidence(comments, reviews, reactions, summary):
 
 
 def codex_dispatch(head, comments, args):
-    """(dispatch time or None, bound to the head, an unserved request for the head exists)."""
+    """(dispatch time or None, bound to the head, time of an unserved request for the head)."""
     if args.since:
-        return args.since, True, False
+        return args.since, True, None
     newest = max((when(c["created_at"]) for c in comments if TRIGGER.match(c["body"] or "")), default=None)
     requests = [(when(c["created_at"]), m[1]) for c in comments if (m := REQUEST.match(c["body"] or ""))]
     filed, sha = max(requests, default=(None, None))
     if sha != head:
-        return newest, False, False
-    served = newest is not None and newest >= filed
-    return newest if served else None, True, not served
+        return newest, False, None
+    if newest is None or newest < filed:
+        return None, False, filed
+    return newest, True, None
 
 
 def classify_codex(head, comments, reviews, reactions, args, now):
@@ -151,11 +152,11 @@ def classify_codex(head, comments, reviews, reactions, args, now):
         return "evidence", current[2], head, "terminal evidence for the head"
 
     dispatched, bound, unserved = codex_dispatch(head, comments, args)
-    if unserved:
-        return "pending", None, None, "trigger request filed, not served yet"
-
     edited = when(summary[0]["updated_at"]) if summary else None
     run = summary[1] if summary and summary[1].get("commit_sha") == head else {}
+    if unserved and not (run and edited >= unserved):
+        return "pending", None, None, "trigger request filed, not served yet"
+
     running = run.get("status") == "running" and now - edited < timedelta(minutes=args.stall_after)
     refusals = [c for c in comments if login(c) == CODEX and REFUSAL.search(c["body"] or "")]
     refusals = [c for c in refusals if not dispatched or when(c["created_at"]) >= dispatched]

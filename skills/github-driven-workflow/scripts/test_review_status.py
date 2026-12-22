@@ -184,6 +184,12 @@ class ReviewStatus(unittest.TestCase):
         self.check(10, "pending", "12:02", pushed, [review(CODEX, OLD, "09:05")])
         self.check(12, "stalled", "12:21", pushed, [review(CODEX, OLD, "09:05")])
 
+    def test_automatic_review_after_an_unserved_request(self):
+        started = [request(HEAD, "10:00"), summary(HEAD, "running", "10:01")]
+        self.check(10, "pending", "10:20", started)
+        self.check(12, "stalled", "10:30", started)
+        self.check(12, "stalled", "10:07", [request(HEAD, "10:00"), summary(HEAD, "failed", "10:01")])
+
     def test_new_request_for_the_same_head_restarts_the_wait(self):
         again = [*self.asked, summary(HEAD, "running"), request(HEAD, "10:25")]
         self.check(10, "pending", "10:50", again)
