@@ -53,7 +53,7 @@ Each rule is tagged with a classification that sets a default severity: **invari
 
 ## Procedure
 
-Build the dependency graph — information units, discourse roles, prerequisite edges and their order — anew on every invocation, from the agreed brief, the current artifact and the source material only. A graph, outline table or review ordering from an earlier run is not an input: it anchors the audit to the old flow. The graph is a working aid, not a deliverable. Do not save it as a tracked file or management document or include it in the output, even when a consuming skill or instruction asks to keep it. What remains is the findings and the fixes.
+Build the dependency graph — information units, discourse roles, prerequisite edges and their order — anew on every invocation from the Inputs above: the brief, the source material and the current artifact, if any. Do not use an earlier graph, outline table or order proposed by an earlier review, whoever made it and even if it is in the repository: it anchors the audit to the old flow. An order that the brief itself requires still binds, and an outline may be the artifact under review. The graph is a working aid, not a deliverable: do not save it in a file, issue or PR, or output it, even when a consuming skill or instruction asks to keep it. Deliver only what Output lists; a finding may name the units, prerequisite or relocation it concerns.
 
 1. **Inherit the audience model.** Inherit the agreed audience model and purpose from the brief. Separate prior knowledge, the questions to answer and constraints on explanation. Apply EF-7 to select content; do not repeat requirements elicitation when the needed decisions are already available.
 2. **Extract information units.** From the source material and target artifact, identify terms, concepts, notation, assumptions, constructions, claims, reasons or proofs, examples, caveats, limitations, and open questions.
@@ -263,7 +263,7 @@ Avoid producing a large abstract taxonomy in ordinary use. Prefer a small number
 ## Quality Check
 
 Before finishing, verify:
-- The dependency graph was built in this run from the brief, the current artifact and the source; no earlier graph, outline table or review ordering was an input, and the graph was neither saved nor delivered
+- The dependency graph was built in this run from the Inputs, not from an earlier graph, outline table or review's proposed order, and was neither saved nor output
 - No cyclic dependency was left silently unresolved (merged block or marked provisional introduction only)
 - Every retained load-bearing statement's prerequisite closure survives any compression applied
 - No finding demands a definition for a standard concept covered by `allowed_prerequisites`
