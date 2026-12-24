@@ -58,7 +58,7 @@ The PR must include:
 
 - `Closes #<issue>` in the body.
 - A validation summary with recorded commands and results.
-- Markdown task checkboxes (`- [ ]`) only for known remaining work; every unchecked box blocks merge.
+- Markdown task checkboxes (`- [ ]`) only for known work that must be done before merge; every unchecked box blocks merge.
 
 ### 7. Acquire independent review
 
@@ -266,7 +266,7 @@ An ordinary addressed change request proceeds through the applicable review and 
 For item 3, interpret existing authority rather than adding an owner gate:
 
 - **No prior reservation** — the gates and delegation permit merge; proceed. Do not invent a preventive wait for an owner preference that has not been communicated.
-- **Existing reservation** — the governing brief already requires owner approval. An owner correction, commit or report is not that approval; the reservation holds until an authorised amendment removes or satisfies it. A clear natural-language reservation counts without a keyword; owner activity alone creates none.
+- **Existing reservation** — the governing brief already requires owner approval before merge. An owner correction, commit or report is not that approval; the reservation holds until an authorised amendment removes or satisfies it. A clear natural-language reservation counts without a keyword; owner activity alone creates none.
 
 Do not require `reviewDecision == APPROVED` in every repository, and do not use an absent optional approval signal as a new blocker. Honour real repository requirements; do not dismiss a review or bypass protections merely to make a gate pass. GitHub poster identity alone does not establish whether the recorded reviewing entity is independent.
 
@@ -274,7 +274,7 @@ Apply this workflow and the actual governing requirements; do not invent extra r
 
 Cite the evidence (review or comment URLs, or bypass comment URL plus cited provenance) and the disposition of blocking findings in the merge note.
 
-### 9. Merge
+### 9. Merge or close
 
 Before executing the merge, refresh the relevant GitHub state, including `headRefOid`. If the head or a material intervention changed since evaluation, reevaluate the affected checks; do not rely on a cached merge-ready summary after new feedback. Merge only when every gate passes, binding the merge to the evaluated head so that a later push fails it:
 
@@ -283,6 +283,10 @@ gh pr merge <N> --squash --match-head-commit <evaluated-headRefOid>
 ```
 
 Use the repository's merge method. If any gate fails, fix, revalidate, or leave the PR open with a comment stating the exact blocking condition. Keep evidence links in the normal PR trail rather than in a status document.
+
+Outstanding deployment, user acceptance or publication does not hold a reviewed PR: merge it, and move the outstanding work to an issue that stays open after the merge.
+
+When the purpose of a PR has been achieved by another route, close the PR at that point.
 
 ## Fail-closed behavior
 
@@ -295,7 +299,7 @@ Stop conditions:
 - PR lacks `Closes #<issue>`.
 - **Review missing** — no qualifying evidence covers the relevant final change and no authorized bypass is recorded. Request review per §7; a pending trigger request or a review in progress is a wait, not a stop.
 - **Blocking feedback unresolved** — fix, verify and record its disposition, then obtain review of the changed content as §7 requires.
-- **Actual required decision outstanding** — a decision reserved by the governing context is unmet. This is the only owner-wait case; pause the dependent action and continue independent work.
+- **Actual required decision outstanding** — a decision that the governing context requires before implementation or merge is unmet. This is the only owner-wait case; pause the dependent action and continue independent work.
 - CI failed, pending, or expected but not reported (§8), or a CI command errored.
 - Unresolved review thread count nonzero or query errored.
 - PR body has unchecked task boxes.
