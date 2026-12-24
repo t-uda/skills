@@ -58,6 +58,7 @@ A declaration that type-checks but takes minutes on every rebuild is as much a t
 
 - **Measure in a build the work needs anyway.** Record the module's wall time and a per-declaration profile separately, apart from queue, import and memory effects; do not start a cold or repository-wide build for timings.
 - **Split elaborator from kernel first.** If the declaration passes with kernel checking skipped (`set_option debug.skipKernelTC true in`, diagnostic only), look for an expensive conversion in the proof term instead of tuning tactics.
+- **Then match the cause** in [references/slow-declaration-patterns.md](references/slow-declaration-patterns.md).
 - **One change at a time, under the original type and default limits.** Re-measure identically after each; keep a change only if the improvement reproduces and statements and axiom sets are unchanged. If the cost is spread out or nothing helps, close with the measurements and no speculative rewrite.
 - **Calibrate a custom diagnostic** on one example that must pass and one that must be flagged before trusting it on the target.
 - **Fix the stopping rule as a number before starting** (e.g. two essentially different designs fail). Then hand the strongest available model the declaration's type, the failure site, the measurements, the changes tried and the constraints to keep.
