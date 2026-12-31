@@ -15,6 +15,7 @@ from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("review-status.py")
 CODEX = "chatgpt-codex-connector[bot]"
+COPILOT = "copilot-pull-request-reviewer[bot]"
 HEAD, OLD = "8bda9e0e8b57bf0472cc048acfae6dac64ae880e", "9f1ec50611c402d070d1a7e5a56874236cabd473"
 URL = "https://github.com/o/r/pull/1#"
 
@@ -64,8 +65,8 @@ def limit(clock):
     return comment(CODEX, clock, "You have reached your Codex usage limits for code reviews. You can see your limits in")
 
 
-def request(sha, clock):
-    return comment("agent", clock, f"Review requested: codex @ {sha}\n\n---\nfooter")
+def request(sha, clock, route="codex"):
+    return comment("agent", clock, f"Review requested: {route} @ {sha}\n\n---\nfooter")
 
 
 def trigger(clock):
@@ -83,6 +84,10 @@ def review(user, sha, clock, state="COMMENTED", body="### 💡 Codex Review"):
     }
 
 
+def asked(clock, reviewer="Copilot"):
+    return {"event": "review_requested", "created_at": at(clock), "requested_reviewer": {"login": reviewer}}
+
+
 def thumb(clock):
     return {"user": {"login": CODEX}, "content": "+1", "created_at": at(clock)}
 
@@ -96,12 +101,13 @@ class ReviewStatus(unittest.TestCase):
         fake.write_text(FAKE_GH)
         fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
 
-    def check(self, code, out, now, comments=(), reviews=(), reactions=(), kind="codex", extra=(), env=None, drop=(), pull=None):
+    def check(self, code, out, now, comments=(), reviews=(), reactions=(), events=(), kind="codex", extra=(), env=None, drop=(), pull=None):
         data = {
             "repos/o/r/pulls/1": {"head": {"sha": HEAD}, "draft": False, "labels": [{"name": "review-requested"}], **(pull or {})},
             "repos/o/r/pulls/1/reviews": list(reviews),
             "repos/o/r/issues/1/comments": list(comments),
             "repos/o/r/issues/1/reactions": list(reactions),
+            "repos/o/r/issues/1/events": list(events),
         }
         for path in drop:
             del data[path]
@@ -179,7 +185,7 @@ class ReviewStatus(unittest.TestCase):
         self.check(14, "undispatched", "10:00")
         self.check(14, "undispatched", "10:00", [summary(OLD, "failed", "09:00")])
         self.check(14, "undispatched", "10:00", [comment("owner", "09:00", "@codex security review")])
-        self.check(14, "undispatched", "10:00", kind="copilot")
+        self.copilot(14, "undispatched", "10:00")
 
     def test_automatic_review_without_a_trigger(self):
         self.check(10, "pending", "10:02", [summary(HEAD, "running")])
@@ -258,15 +264,86 @@ class ReviewStatus(unittest.TestCase):
         report = comment("agent", "10:02", "The trigger `@codex review` was posted.")
         self.check(10, "pending", "10:04", [*self.asked, report, refusal("10:03")])
 
-    def test_copilot(self):
-        bot, since = "copilot-pull-request-reviewer[bot]", ["--since", at("10:00")]
-        found = f"evidence {URL}pullrequestreview-10:05 {HEAD}"
-        self.check(0, found, "10:06", reviews=[review(bot, HEAD, "10:05")], kind="copilot")
-        self.check(11, f"stale {OLD}", "10:06", reviews=[review(bot, OLD, "09:05")], kind="copilot")
-        self.check(10, "pending", "10:06", reviews=[review(bot, OLD, "09:05")], kind="copilot", extra=since)
-        self.check(12, "stalled", "10:20", kind="copilot", extra=since)
-        unable = "Copilot encountered an error and was unable to review this pull request."
-        self.check(10, "pending", "10:06", reviews=[review(bot, HEAD, "10:05", body=unable)], kind="copilot", extra=since)
+    def copilot(self, code, out, now, *args, **kwargs):
+        self.check(code, out, now, *args, kind="copilot", **kwargs)
+
+    def test_copilot_with_since(self):
+        since = ["--since", at("10:00")]
+        self.copilot(0, f"evidence {URL}pullrequestreview-10:05 {HEAD}", "10:06", reviews=[review(COPILOT, HEAD, "10:05")])
+        self.copilot(11, f"stale {OLD}", "10:06", reviews=[review(COPILOT, OLD, "09:05")])
+        self.copilot(10, "pending", "10:06", reviews=[review(COPILOT, OLD, "09:05")], extra=since)
+        self.copilot(12, "stalled", "10:20", extra=since)
+
+    def test_copilot_request_that_is_not_served(self):
+        filed = [request(HEAD, "10:00", "copilot")]
+        self.copilot(10, "pending", "10:02", filed)
+        self.copilot(14, "undispatched", "10:02", filed, pull={"draft": True})
+        self.copilot(14, "undispatched", "10:02", filed, pull={"labels": []})
+        self.copilot(14, "undispatched", "10:10", filed)
+        self.copilot(14, "undispatched", "10:10", filed, events=[asked("10:01", "someone")])
+        team = {"event": "review_requested", "created_at": at("10:01"), "requested_team": {"slug": "team"}}
+        self.copilot(14, "undispatched", "10:10", filed, events=[team])
+
+    def test_copilot_dispatch_is_the_review_request_event(self):
+        filed, events = [request(HEAD, "10:00", "copilot")], [asked("10:03")]
+        self.copilot(10, "pending", "10:22", filed, events=events)
+        self.copilot(12, "stalled", "10:23", filed, events=events)
+        self.copilot(10, "pending", "10:22", events=events)
+        old = [review(COPILOT, OLD, "09:05")]
+        self.copilot(10, "pending", "10:05", [request(OLD, "09:00", "copilot"), *filed], old, events=[asked("09:01"), *events])
+        done = [*old, review(COPILOT, HEAD, "10:06")]
+        self.copilot(0, f"evidence {URL}pullrequestreview-10:06 {HEAD}", "10:07", filed, done, events=events)
+
+    def test_copilot_after_a_push(self):
+        before, events = [request(OLD, "09:00", "copilot")], [asked("09:01")]
+        old = [review(COPILOT, OLD, "09:05")]
+        self.copilot(11, f"stale {OLD}", "10:00", before, old, events=events)
+        self.copilot(11, f"stale {OLD}", "10:00", reviews=old, events=events)
+        self.copilot(14, "undispatched", "10:00", before, events=events)
+        self.copilot(10, "pending", "10:05", before, old, events=[*events, asked("10:00")])
+
+    def test_copilot_request_while_an_earlier_one_runs(self):
+        both = [request(OLD, "10:00", "copilot"), request(HEAD, "10:05", "copilot")]
+        listed = {"requested_reviewers": [{"login": "Copilot"}]}
+        self.copilot(10, "pending", "10:20", both, events=[asked("10:01")], pull=listed)
+        self.copilot(12, "stalled", "10:21", both, events=[asked("10:01")], pull=listed)
+        direct = [request(OLD, "09:00", "copilot")]
+        self.copilot(10, "pending", "10:05", direct, events=[asked("10:01")], pull=listed)
+        ended = [review(COPILOT, OLD, "10:18")]
+        self.copilot(10, "pending", "10:27", both, ended, events=[asked("10:01")])
+        self.copilot(14, "undispatched", "10:28", both, ended, events=[asked("10:01")])
+
+    def test_copilot_answers_without_a_review(self):
+        filed, events = [request(HEAD, "10:00", "copilot")], [asked("10:01")]
+        quota = (
+            "Copilot was unable to review this pull request because the user who requested the review has insufficient "
+            "remaining quota. Try requesting a review at a lower effort level."
+        )
+        files = "Copilot wasn't able to review any files in this pull request."
+        error = "Copilot encountered an error and was unable to review this pull request. You can try again"
+        size = "Copilot wasn't able to review this pull request because it is too large."
+        for body in (quota, files, size, f"<!-- marker -->\n\n{quota}"):
+            answer = [review(COPILOT, HEAD, "10:02", body=body)]
+            self.copilot(15, f"unavailable {URL}pullrequestreview-10:02", "10:03", filed, answer, events=events)
+            self.copilot(15, f"unavailable {URL}pullrequestreview-10:02", "10:03", reviews=answer)
+        answer = [review(COPILOT, HEAD, "10:02", body=error)]
+        self.copilot(12, "stalled", "10:03", filed, answer, events=events)
+        again = [*filed, request(HEAD, "10:05", "copilot")]
+        self.copilot(10, "pending", "10:06", again, answer, events=events)
+        self.copilot(10, "pending", "10:08", again, answer, events=[*events, asked("10:07")])
+        other = [review(COPILOT, OLD, "10:02", body=quota)]
+        self.copilot(14, "undispatched", "10:03", reviews=other, events=events)
+        quoted = [review(COPILOT, HEAD, "10:02", body=f"## Pull request overview\n\nHandles: {quota}")]
+        self.copilot(0, f"evidence {URL}pullrequestreview-10:02 {HEAD}", "10:03", filed, quoted, events=events)
+
+    def test_routes_are_independent(self):
+        both = [request(HEAD, "10:00", "copilot"), *self.asked]
+        self.check(10, "pending", "10:09", both)
+        self.copilot(14, "undispatched", "10:10", both)
+        only = [request(HEAD, "10:00", "copilot")]
+        self.check(14, "undispatched", "10:01", only, events=[asked("10:01")])
+        quota = [review(COPILOT, HEAD, "10:02", body="Copilot was unable to review this pull request: quota")]
+        self.check(0, f"evidence {URL}issuecomment-10:05 {HEAD}", "10:06", [*both, receipt(HEAD, "10:05")], quota)
 
     def test_reads_every_page(self):
         chatter = [comment("someone", "09:00", "note") for _ in range(100)]
