@@ -70,7 +70,7 @@ A review request being dispatched, a review being returned, and its findings bei
 
 Before dispatching a reviewer, check whether existing evidence already qualifies under the evidence types below for the current change — including a scoped review obtained by a governing outer workflow. If it does, skip acquisition and proceed to §8.
 
-If no qualifying evidence exists, request review through a route the governing project's reviewer policy names. Absent a policy, use any route below that is available for the repository.
+If no qualifying evidence exists, request review through a route the governing project's reviewer policy names. Absent a policy, use any route below that is available for the repository, except Copilot: its reviews use up an allowance of the account that requests them, so request one only when the user or the policy names Copilot.
 
 #### Trigger identity
 
@@ -80,12 +80,12 @@ When the acting account is not accepted, file a trigger request instead:
 
 - Make sure the PR is ready for review, not a draft, and has the label `review-requested`, creating the label in the repository first if it does not exist. The label stays while the PR is open; do not remove it. A request on a draft or unlabelled PR is not served.
 - Then post the PR comment `Review requested: <route> @ <head-sha>` with the full 40-character head SHA, as the first line of a comment of its own. If the PR becomes ready or labelled only later, file the request again.
-- The trigger actor is whichever account and runner the project configures (see the `review-trigger-relay` skill). It posts the accepted trigger for the requested head; the request is served once that trigger comment follows it.
+- The trigger actor is whichever account and runner the project configures (see the `review-trigger-relay` skill). It sends the accepted trigger for the requested head: a comment for `codex`, a review request to Copilot for `copilot`. The request is served once that trigger follows it.
 - After every push that changes reviewed content, file a new request for the new head. A push starts no review by itself.
 
 Do not write the route's mention, such as `@codex`, in a PR body or a report: the route treats it as a trigger from your account.
 
-A filed request is a wait state, not a blocker. Continue all work that does not depend on the review, re-check at bounded intervals, and do not record a bypass or ask the owner while the request is pending or the review is in progress. Escalate only when the project configures no trigger actor, a filed request that meets the conditions above receives no trigger within the project's stated wait (10 minutes if it states none), or a route is unavailable or has stalled twice and the policy permits no other route.
+A filed request is a wait state, not a blocker. Continue all work that does not depend on the review, re-check at bounded intervals, and do not record a bypass or ask the owner while the request is pending or the review is in progress. Escalate only when the project configures no trigger actor, a filed request that meets the conditions above receives no trigger within the project's stated wait (10 minutes if it states none; for Copilot, counted from the end of a review still running when the request was filed), or a route is unavailable or has stalled twice and the policy permits no other route.
 
 #### Asynchronous reviews
 
@@ -94,12 +94,12 @@ A review is *dispatched* once the trigger is posted or an automatic review start
 - **Progress** — status tables, badges, reactions on their own, and labels such as `running` or `failed`, which a reviewer may edit in place — is neither evidence nor failure, and by itself never justifies a new request.
 - **Terminal evidence** is acceptable evidence (below) that names, or is bound to, the current head SHA. Evidence for another SHA is stale.
 - **Refused** — the route answers that it does not serve the triggering account. Use *Trigger identity*. If the trigger actor's own account is refused, treat the project as having no trigger actor.
-- **Unavailable** — the route answers that its usage limit is reached. Do not request again for this head; use evidence or another route that the reviewer policy permits.
+- **Unavailable** — the route answers that its usage limit is reached or that it cannot review this PR. Do not request again for this head; use evidence or another route that the reviewer policy permits.
 - **Stalled** — the route answers that the run went wrong, a failed run stays unchanged past its grace period, or no terminal evidence for the current head appears within the deadline after dispatch. The project states both times for each route. Otherwise the probe's defaults apply to Codex and Copilot, and other routes have no deadline.
 
-For Codex and Copilot, read the state with `scripts/review-status.py <OWNER>/<REPO> <PR> <codex|copilot> [--since <dispatch-time>]` instead of interpreting comments; Copilot needs `--since`. See [references/review-status.md](references/review-status.md) for its results and defaults. The probe establishes only that terminal evidence exists; §8 still requires reading it.
+For Codex and Copilot, read the state with `scripts/review-status.py <OWNER>/<REPO> <PR> <codex|copilot> [--since <dispatch-time>]` instead of interpreting comments. See [references/review-status.md](references/review-status.md) for its results and defaults. The probe establishes only that terminal evidence exists; §8 still requires reading it.
 
-On the first stall, request the review once more through the same route, unless the policy permits a faster durable route. For a trigger actor, file a new trigger request for the same head. On the second stall of that route for that head, switch to another route the reviewer policy permits, such as a Codex CLI review posted as a review artifact. If an unavailable or twice stalled route has no permitted alternative, use a bypass that is already authorized; otherwise escalate to the owner.
+On the first stall, request the review once more through the same route, unless the policy permits a faster durable route. For a trigger actor, file a new trigger request for the same head. While Copilot is still a requested reviewer, the trigger actor does not serve a new request: treat a Copilot review that stalled without an answer as stalled twice. On the second stall of that route for that head, switch to another route the reviewer policy permits, such as a Codex CLI review posted as a review artifact. If an unavailable or twice stalled route has no permitted alternative, use a bypass that is already authorized; otherwise escalate to the owner.
 
 Acceptable evidence on the PR:
 
