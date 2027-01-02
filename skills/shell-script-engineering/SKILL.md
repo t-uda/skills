@@ -50,6 +50,7 @@ Use this decision rule:
 - For scripts with expected failures, probing commands, loops, cleanup, fallback branches, or partial success semantics, use explicit checks around commands that may fail.
 - If using `set -e`, account for its known traps: conditionals, pipelines, command substitutions, arithmetic expressions such as `((i++))`, subshells, and cleanup paths.
 - Do not hide errors with broad `|| true`. If a failure is acceptable, document why and constrain it locally.
+- **A log belongs to one run.** Write each run to a new file whose name carries a run ID, and end it with a line that holds the exit status. Read a result only after finding both. Under `noclobber`, a `>` redirect to an existing file fails before the command starts, so the file still holds the previous run.
 
 Prefer explicit error exits for important operations:
 
